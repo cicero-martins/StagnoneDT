@@ -40,8 +40,14 @@ LDB = ROOT / 'data' / 'processed' / 'sicily_v05_manualEdited.ldb'
 INSITU = ROOT / 'data' / 'processed' / 'insitu_2025-26'
 HTML = OUT_DIR / 'index.html'
 
-SRC_LABEL = 'v04AE_vr_dens'
-SRC_DESC = 'waves + variable roughness + mobile bed'
+# WAV+VEG of the stratified ensemble of Paper 1 runs 7-10 July, restarted from
+# the WAV member of the same start, so the source is that WAV member up to
+# 06:00 on 7 July, past the restart transient (splice_wetwise_members.py).
+SRC_LABEL = 'WAV+VEG'
+SRC_DESC = ('waves and seagrass canopy, fixed bed, stratified initial state '
+            '(canopy from 7 July 06:00, waves alone before)')
+# Window kept out of the choice of the opening frame (None for no window).
+START_AVOID = ('2025-07-07T00:00', '2025-07-08T00:00')
 
 ZOOM_FINE = 12
 FRAMES_PER_DAY = 48
@@ -490,6 +496,11 @@ def build():
     win = spread.copy()
     win[:n_t // 4] = np.nan
     win[3 * n_t // 4:] = np.nan
+    # nor the residual oscillation of the canopy restart, whose spread would
+    # otherwise win
+    if START_AVOID is not None:
+        win[(times >= pd.Timestamp(START_AVOID[0])) &
+            (times < pd.Timestamp(START_AVOID[1]))] = np.nan
     meta['start_t'] = int(np.nanargmax(win))
     print(f"start_t = {meta['start_t']} ({meta['times'][meta['start_t']]}), "
           f"lagoon WL spread {spread[meta['start_t']]:.3f} m "
