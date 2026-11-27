@@ -184,37 +184,57 @@ def build_land_geojson():
 # The point-in-face mask leaves a strip between the outermost mesh faces and
 # the drawn coastline, up to one face wide, and the cells that fall dry along
 # the shore leave patches of their own; both showed as dark bands along every
-# coast.  Empty cells within COAST_FILL_M of a cell holding a value take the
-# value of the nearest such cell, frame by frame.  The land overlay is drawn
-# above the fields, so the extension shows only on the water side of the
-# coastline, and dry intertidal cells near the shore take the colour of the
-# adjacent water.
+# coast.  The outermost ring of cells is also unreliable: the barycentric
+# interpolation of regrid_wetwise_source.py takes part of its value from
+# neighbouring dry faces, whose water level is their bed level, so a ring one
+# cell wide stood out in bright colours along every shore and around the
+# islands.  The scalar fields therefore lose EDGE_TRIM_CELLS cells along every
+# edge of the wet area, and the empty cells within reach of the remaining ones
+# take the value of the nearest of them, frame by frame.  The reach is the
+# larger of COAST_FILL_M and COAST_FILL_CELLS cells, so that the 270 m grid
+# also reaches the coastline where the mesh stops short of it (Marettimo and
+# the other Egadi islands).  The land overlay is drawn above the fields, so the
+# extension shows only on the water side of the coastline.  The velocity is
+# left as regridded, since the particles are seeded only where it is defined.
 COAST_FILL_M = 400.0
+COAST_FILL_CELLS = 5
+EDGE_TRIM_CELLS = 1
+UNFILLED = ('mesh2d_ucx', 'mesh2d_ucy')
 
 
 def fill_coast(ds):
-    """Nearest-valid-cell extension of every field into the coastal strip."""
-    from scipy.ndimage import distance_transform_edt
+    """Edge trim and nearest-valid-cell extension of the scalar fields."""
+    from scipy.ndimage import binary_erosion, distance_transform_edt
     lons, lats = ds['lon'].values, ds['lat'].values
     dy = abs(lats[1] - lats[0]) * 111320.0
     dx = abs(lons[1] - lons[0]) * 111320.0 * np.cos(np.radians(lats.mean()))
-    n = 0
+    reach = max(COAST_FILL_M, COAST_FILL_CELLS * max(dx, dy))
+    ring = np.ones((3, 3), bool)
+    n_trim = n_fill = 0
     for v in ds.data_vars:
-        if ds[v].dims != ('time', 'lat', 'lon'):
+        if ds[v].dims != ('time', 'lat', 'lon') or v in UNFILLED:
             continue
         a = ds[v].values
         for t in range(a.shape[0]):
-            empty = ~np.isfinite(a[t])
-            if not empty.any() or empty.all():
+            valid = np.isfinite(a[t])
+            if not valid.any() or valid.all():
+                continue
+            core = binary_erosion(valid, structure=ring,
+                                  iterations=EDGE_TRIM_CELLS, border_value=1)
+            if not core.any():
                 continue
             dist, (ii, jj) = distance_transform_edt(
-                empty, sampling=(dy, dx), return_indices=True)
-            fill = empty & (dist <= COAST_FILL_M)
-            a[t][fill] = a[t][ii[fill], jj[fill]]
-            n += int(fill.sum())
+                ~core, sampling=(dy, dx), return_indices=True)
+            fill = ~core & (dist <= reach)
+            out = np.where(core, a[t], np.nan)
+            out[fill] = a[t][ii[fill], jj[fill]]
+            a[t] = out
+            n_trim += int((valid & ~core).sum())
+            n_fill += int(fill.sum())
         ds[v].values = a
-    print(f'  coastal strip: {n / max(ds.sizes["time"], 1):.0f} cells '
-          f'filled per frame and variable set')
+    n_t = max(ds.sizes['time'], 1)
+    print(f'  coastal strip: reach {reach:.0f} m, {n_trim / n_t:.0f} edge cells '
+          f'replaced and {n_fill / n_t:.0f} cells filled per frame, all scalar fields')
     return ds
 
 def write_scalar(ds, var, grid, vmax_hint=None):
