@@ -6,7 +6,8 @@
  * exactly the class of bug that reaches the browser as
  * "Cannot read properties of undefined".  This stubs just enough of the DOM,
  * Leaflet, leaflet-velocity and Plotly to actually run loadAll() against the
- * real files on disk, then drives a few interactions.
+ * real files on disk, then drives a few interactions.  The particle layer is
+ * a canvas of the page itself, so its animation frames are run by hand here.
  *
  *   node scripts/smoke_test_wetwise.js
  */
@@ -29,8 +30,10 @@ function makeEl(id) {
     insertAdjacentHTML() {}, addEventListener() {}, appendChild() {},
     getContext: () => ({
       createImageData: (nx, ny) => ({ data: new Uint8ClampedArray(nx * ny * 4) }),
-      putImageData() {}, clearRect() {},
+      putImageData() {}, clearRect() {}, setTransform() {}, fillRect() {},
+      beginPath() {}, moveTo() { segments++; }, lineTo() {}, stroke() {},
     }),
+    contains: () => false, dataset: {},
     toDataURL: () => 'data:image/png;base64,AA==',
   };
 }
@@ -60,10 +63,26 @@ const trackedOverlay = () => {
 };
 const attachedCount = () => overlays.filter(o => o.attached).length;
 
-// Velocity layers are tracked too: offshore currents must survive the zoom to
-// lagoon detail, which needs a coarse layer alive alongside the fine one.
-const velLayers = [];
-const liveVel = () => velLayers.filter(l => l.attached && !l.removed).length;
+// Segments drawn by the particle layer, and its pending animation frames,
+// which the test runs by hand.
+let segments = 0;
+let rafQueue = [];
+const runFrames = (n, dt = 40) => {
+  for (let k = 0; k < n; k++) {
+    const q = rafQueue; rafQueue = [];
+    clock += dt;
+    q.forEach(fn => fn(clock));
+  }
+};
+let clock = 0;
+
+// Web Mercator pixels of Leaflet, so that the layer's own conversion from
+// layer pixels to lon/lat lands on the domain.
+const merc = (lat, lng, z) => {
+  const s = 256 * Math.pow(2, z), r = lat * Math.PI / 180;
+  return { x: s * (lng + 180) / 360,
+           y: s * (0.5 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / (2 * Math.PI)) };
+};
 
 // `let map` inside the page is a lexical binding, so it never lands on the vm
 // global -- capture the instance here instead to drive zoom/pan events.
@@ -81,7 +100,9 @@ const L = {
     getZoom: () => zoom,
     latLngToContainerPoint: a => pt(a[0] !== undefined ? a[0] : a.lat,
                                    a[1] !== undefined ? a[1] : a.lng),
-    createPane() {}, getPane: () => ({ style: {} }),
+    createPane() {}, getPane: () => ({ style: {}, appendChild() {} }),
+    containerPointToLayerPoint: () => ({ x: 0, y: 0 }),
+    getPixelOrigin: () => merc(37.95, 12.35, zoom),
     on(ev, fn) { (this._h = this._h || {})[ev] = fn; },
     fire(ev) { if (this._h && this._h[ev]) this._h[ev](); },
     removeLayer(l) { if (l) l.removed = true; }, addLayer() {},
@@ -96,16 +117,8 @@ const L = {
   imageOverlay: () => trackedOverlay(),
   geoJSON: () => layerStub(),
   latLng: (a, b) => ({ lat: a, lng: b }),
-  velocityLayer: o => {
-    const l = {
-      options: o || {}, _windy: { setData() {} }, _startWindy() {},
-      attached: false,
-      addTo() { this.attached = true; return this; },
-      setData() {}, setOptions() {},
-    };
-    velLayers.push(l);
-    return l;
-  },
+  circleMarker: () => ({ ...layerStub(), bindTooltip() { return this; }, on() { return this; } }),
+  DomUtil: { setPosition() {} },
 };
 
 const Plotly = { react() {}, relayout() {}, newPlot() {} };
@@ -146,8 +159,13 @@ const sandbox = {
   Uint16Array, Int16Array, Float32Array, Uint8ClampedArray, Promise, Error,
   isNaN, parseInt, parseFloat, Date,
   window: { devicePixelRatio: 1 },
+  requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
+  cancelAnimationFrame: () => { rafQueue = []; },
+  performance: { now: () => clock },
+  isFinite,
   document: { getElementById: getEl, createElement: () => makeEl('canvas'),
-              activeElement: null, body: makeEl('body') },
+              activeElement: null, body: makeEl('body'),
+              querySelectorAll: () => [], addEventListener() {} },
 };
 sandbox.globalThis = sandbox;
 
@@ -187,13 +205,34 @@ setTimeout(() => {
   drive('resetScale vel', () => sandbox.resetScale('vel'));
   drive('zoom to fine', () => { zoom = 14; mapInstance.fire('zoomend'); });
   drive('seek at fine', () => sandbox.seek(210));
-  drive('offshore currents survive the zoom', () => {
-    const n = liveVel();
-    if (n < 2) throw new Error('expected coarse + fine velocity layers, got ' + n);
+  // The particles read the fine grid over the lagoon and the coarse grid
+  // offshore at lagoon zoom, and are drawn from frame to frame.
+  drive('currents over the lagoon and offshore', () => {
+    if (!sandbox.velAtT(12.460, 37.870, 210, 0)) throw new Error('no current over the lagoon');
+    if (!sandbox.velAtT(12.05, 37.95, 210, 0)) throw new Error('no current offshore');
   });
+  drive('particles drawn', () => {
+    segments = 0;
+    mapInstance.fire('moveend');
+    runFrames(10);
+    if (segments === 0) throw new Error('no particle segment drawn in 10 frames');
+  });
+  // While playing, the current at a fraction of the step lies between the two outputs.
+  drive('current interpolated in time', () => {
+    const a = sandbox.velAtT(12.05, 37.95, 210, 0).slice();
+    const b = sandbox.velAtT(12.05, 37.95, 211, 0).slice();
+    const m = sandbox.velAtT(12.05, 37.95, 210, 0.5).slice();
+    for (const k of [0, 1]) {
+      if (Math.abs(m[k] - (a[k] + b[k]) / 2) > 1e-9) throw new Error('not midway: ' + [a, b, m]);
+    }
+  });
+  drive('play and pause', () => { sandbox.togglePlay(); runFrames(5); sandbox.togglePlay(); });
   drive('moveend', () => mapInstance.fire('moveend'));
-  drive('toggleSta', () => sandbox.toggleSta());
+  drive('station tab', () => sandbox.selectSta('BocaSud'));
+  drive('hide stations', () => sandbox.toggleSta());
+  drive('show stations', () => sandbox.toggleSta());
   drive('openSta BocaNord', () => sandbox.openSta('BocaNord'));
+  drive('sections menu', () => sandbox.toggleSecMenu({ stopPropagation() {} }));
   drive('seek with modal open', () => sandbox.seek(215));
   drive('closeSta', () => sandbox.closeSta());
   drive('basemap -> light', () => sandbox.toggleBasemap());
@@ -222,11 +261,11 @@ setTimeout(() => {
     if (getEl('vel-readout').style.display !== 'none') throw new Error('should be hidden outside the domain');
   });
 
-  drive('fine velocity layer released', () => {
-    zoom = 10; mapInstance.fire('zoomend');   // self-contained: earlier cases zoom around
+  drive('particles after zoom out', () => {
+    zoom = 10; mapInstance.fire('zoomend'); mapInstance.fire('moveend');
     sandbox.seek(212);
-    const n = liveVel();
-    if (n !== 1) throw new Error('expected the coarse layer alone, got ' + n);
+    segments = 0; runFrames(10);
+    if (segments === 0) throw new Error('no particle segment drawn at the coarse view');
   });
   drive('toggleLayer vel off', () => sandbox.toggleLayer('vel'));
   drive('toggleLayer vel on', () => sandbox.toggleLayer('vel'));

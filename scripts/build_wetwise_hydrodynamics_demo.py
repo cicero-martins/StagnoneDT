@@ -60,6 +60,9 @@ STATIONS = {
     'BocaSud':     {'csv': 'BS_wl_UTC.csv', 'lon': 12.4356, 'lat': 37.8312},
     'AltaVilaEst': {'csv': 'AE_wl_UTC.csv', 'lon': 12.4782, 'lat': 37.8660},
 }
+# Names shown on the page; the keys above remain those of the in-situ files.
+STATION_LABELS = {'BocaNord': 'North Mouth', 'BocaSud': 'South Mouth',
+                  'AltaVilaEst': 'Altavilla Est'}
 
 def _cmap_stops(name, k=13):
     """Sample a real matplotlib / cmocean colormap instead of eyeballing hex."""
@@ -474,6 +477,7 @@ def build():
     meta['sta_model'] = station_model(ds['fine'], ds['coarse'])
     meta['sta_info'] = {k: {'lon': v['lon'], 'lat': v['lat']}
                         for k, v in STATIONS.items()}
+    meta['sta_label'] = {k: STATION_LABELS.get(k, k) for k in STATIONS}
 
     # Open on a lively instant rather than on t=0, which is the flat initial
     # condition: currents are still zero there and the lagoon is level, so the
@@ -516,8 +520,6 @@ PAGE = r"""<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-velocity@2.1.0/dist/leaflet-velocity.min.css"/>
-<script src="https://cdn.jsdelivr.net/npm/leaflet-velocity@2.1.0/dist/leaflet-velocity.min.js"></script>
 <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
 <style>
 :root{
@@ -578,24 +580,39 @@ body.light #modal{background:rgba(230,234,240,.86)}
   border:1px solid var(--line);border-radius:5px;font-size:10px;padding:3px 4px;
   font-family:inherit;cursor:pointer}
 .vel-load{margin:6px 0 0 33px;color:var(--accent);font-size:10px}
-.sta-toggle{width:100%;text-align:left;padding:11px 16px;background:none;border:0;
-  border-bottom:1px solid var(--line);color:var(--ink);font-size:12px;cursor:pointer;
-  font-weight:600;font-family:inherit}
-#sec3d{padding:11px 16px 13px;border-bottom:1px solid var(--line);font-size:11.5px;
-  line-height:1.5}
+/* menu of the vertical sections, opened from the button in the top right */
+#sec3d{display:none;position:absolute;top:calc(100% + 6px);right:0;width:300px;
+  padding:11px 14px 13px;background:var(--panel);border:1px solid var(--line);
+  border-radius:9px;box-shadow:0 4px 16px rgba(0,0,0,.35);font-size:11.5px;
+  line-height:1.5;font-weight:400}
+#sec3d.open{display:block}
 #sec3d .s3-h{font-size:12px;font-weight:600;color:var(--ink)}
 #sec3d .s3-m{color:var(--ink3);font-size:10.5px;margin-top:7px}
 #sec3d .s3-r{display:flex;gap:6px;margin-top:3px}
 #sec3d a{flex:1;text-align:center;padding:5px 0;border-radius:6px;font-weight:600;
-  border:1px solid var(--accent);color:var(--accent);text-decoration:none}
+  border:1px solid var(--accent);color:var(--accent);text-decoration:none;box-shadow:none}
 #sec3d a:first-child{background:var(--accent);color:var(--bg)}
 #sec3d a:hover{filter:brightness(1.12)}
-.sc{padding:10px 12px;border-bottom:1px solid var(--line)}
-.sc h4{margin:0 0 5px;font-size:11.5px;color:var(--ink2);font-weight:600;
-  display:flex;align-items:center;justify-content:space-between}
 .expand{border:1px solid var(--line);background:#0f1620;color:var(--ink3);
   border-radius:5px;font-size:11px;padding:1px 7px;cursor:pointer;line-height:1.4}
 .expand:hover{color:var(--accent);border-color:var(--accent)}
+/* station series, in a box over the bottom left corner of the map */
+#sta-box{position:absolute;left:10px;bottom:10px;z-index:1000;width:430px;
+  max-width:calc(100% - 20px);background:var(--panel);border:1px solid var(--line);
+  border-radius:9px;box-shadow:0 2px 12px rgba(0,0,0,.3);padding:7px 10px 6px}
+#sta-box .top{display:flex;align-items:center;gap:6px}
+#sta-box .ttl{font-weight:600;font-size:11.5px;color:var(--ink2);margin-right:2px;white-space:nowrap}
+#sta-tabs{display:flex;flex:1;min-width:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#sta-tabs button{flex:1;background:transparent;color:var(--ink2);border:0;padding:4px 6px;
+  font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+#sta-tabs button+button{border-left:1px solid var(--line)}
+#sta-tabs button.on{background:var(--accent);color:var(--bg);font-weight:600}
+#sta-plot{height:150px;margin-top:4px}
+#sta-open{position:absolute;left:10px;bottom:10px;z-index:1000;display:none;
+  background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:8px;
+  padding:7px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.sta-lbl{background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  border-radius:5px;font-size:11px;font-weight:600;padding:1px 6px;box-shadow:none}
 #modal{display:none;position:fixed;inset:0;z-index:10000;
   background:rgba(4,7,12,.82);align-items:center;justify-content:center;padding:32px}
 #modal-box{width:min(1000px,94vw);height:min(620px,84vh);background:var(--panel);
@@ -619,11 +636,37 @@ body.light #modal{background:rgba(230,234,240,.86)}
 .ld-bar{height:100%;background:var(--accent);transition:width .25s}
 .note{padding:11px 16px;color:var(--ink3);font-size:10px;line-height:1.5}
 .leaflet-container{background:var(--bg)}
-#vel-readout{position:absolute;left:10px;bottom:10px;z-index:1000;
+#vel-readout{position:absolute;right:10px;bottom:26px;z-index:1000;
   background:var(--panel);border:1px solid var(--line);border-radius:7px;
   padding:5px 11px;font-size:11.5px;color:var(--ink);pointer-events:none;
   font-variant-numeric:tabular-nums;box-shadow:0 2px 10px rgba(0,0,0,.28)}
 #vel-readout .ro-g{color:var(--ink3);font-size:10px;margin-left:5px}
+.vel-cv{position:absolute;left:0;top:0;pointer-events:none}
+@media (max-width:760px){
+  #main{flex-direction:column-reverse}
+  #panel{width:100%;max-height:38vh;border-right:0;border-top:1px solid var(--line)}
+  #map-wrap{flex:1;min-height:0}
+  #sta-box{width:calc(100% - 20px)}
+  #sta-box .ttl{display:none}
+  #sta-plot{height:120px}
+}
+/* portal-nav */
+.pnav{position:absolute;top:10px;right:10px;z-index:1100;display:flex;gap:6px;
+  font:600 12.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.pnav a{padding:8px 14px;border-radius:8px;text-decoration:none;color:#e6edf3;
+  background:rgba(13,17,23,.86);border:1px solid #58c8d9;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.pnav a:hover{background:#0e2b33}
+.pnav a.on{background:#58c8d9;color:#0d1117;cursor:default}
+body.light .pnav a{background:rgba(255,255,255,.92);color:#16202c;border-color:#0b7c8c}
+body.light .pnav a.on{background:#0b7c8c;color:#fff}
+.pnav .dd{position:relative;display:flex}
+.playbig{min-width:96px;padding:9px 18px!important;border-radius:9px!important;font-weight:700!important;
+  font-size:14px!important;background:#58c8d9!important;color:#0d1117!important;border:0!important;
+  box-shadow:0 2px 10px rgba(88,200,217,.35);cursor:pointer}
+.playbig:hover{filter:brightness(1.1)}
+body.light .playbig{background:#0b7c8c!important;color:#fff!important}
+@media (max-width:760px){.pnav{top:8px;right:8px;gap:4px}.pnav a{padding:7px 9px;font-size:11.5px}}
+/* /portal-nav */
 </style>
 
 <div id="loader">
@@ -643,18 +686,6 @@ body.light #modal{background:rgba(230,234,240,.86)}
         <button id="base-btn" onclick="toggleBasemap()">light basemap</button>
       </div>
       <div id="layer-list"></div>
-      <!-- perspective views of the vertical sections, published under
-           sections/<member>/ by publish_wetwise_edito.py --sections; kept
-           above the station series, which push everything below them down -->
-      <div id="sec3d">
-        <div class="s3-h">Vertical sections in 3D</div>
-        <div class="s3-m">WV- &middot; waves and canopy, fixed bed, stratified initial state</div>
-        <div class="s3-r"><a href="sections/WV-/particles.html">Particles</a><a href="sections/WV-/index.html">Arrows</a></div>
-        <div class="s3-m">v04AE &middot; uniform initial state, outside the Paper 1 ensemble</div>
-        <div class="s3-r"><a href="sections/v04AE/particles.html">Particles</a><a href="sections/v04AE/index.html">Arrows</a></div>
-      </div>
-      <button class="sta-toggle" onclick="toggleSta()">Station time series</button>
-      <div id="sta-sec"></div>
       <div id="modal" onclick="closeSta(event)">
         <div id="modal-box">
           <div id="modal-head"><span id="modal-title"></span>
@@ -664,12 +695,31 @@ body.light #modal{background:rgba(230,234,240,.86)}
       </div>
       <div class="note" id="foot-note"></div>
     </div>
-    <div id="map-wrap"><div id="map"></div>
+    <div id="map-wrap"><div id="map"></div><!-- portal-nav --><nav class="pnav">
+      <a class="on" href="index.html">Hindcast</a>
+      <!-- perspective views of the vertical sections, published under
+           sections/<member>/ by publish_wetwise_edito.py --sections -->
+      <div class="dd"><a href="sections/WV-/particles.html" id="sec-btn" onclick="return toggleSecMenu(event)">3D sections &#9662;</a>
+      <div id="sec3d">
+        <div class="s3-h">Vertical sections in 3D</div>
+        <div class="s3-m">WV- &middot; waves and canopy, fixed bed, stratified initial state</div>
+        <div class="s3-r"><a href="sections/WV-/particles.html">Particles</a><a href="sections/WV-/index.html">Arrows</a></div>
+        <div class="s3-m">v04AE &middot; uniform initial state, outside the Paper 1 ensemble</div>
+        <div class="s3-r"><a href="sections/v04AE/particles.html">Particles</a><a href="sections/v04AE/index.html">Arrows</a></div>
+      </div></div></nav><!-- /portal-nav -->
       <div id="vel-readout" style="display:none"></div>
+      <div id="sta-box">
+        <div class="top"><span class="ttl">Water level</span>
+          <div id="sta-tabs"></div>
+          <button class="expand" onclick="openSta(staSel)" title="open large">&#9974;</button>
+          <button class="expand" onclick="toggleSta()" title="hide the station series">hide</button></div>
+        <div id="sta-plot"></div>
+      </div>
+      <button id="sta-open" onclick="toggleSta()">Station time series</button>
     </div>
   </div>
   <div id="tbar">
-    <button id="play-btn" onclick="togglePlay()">Play</button>
+    <button id="play-btn" class="playbig" onclick="togglePlay()">&#9654; Play</button>
     <span id="tlabel">-</span>
     <input type="range" id="tslider" min="0" max="0" value="0" oninput="seek(+this.value)">
   </div>
@@ -832,150 +882,203 @@ class FieldLayer{
 }
 
 /* ---- velocity ----------------------------------------------------------
-   The layer is built once and kept.  Frames go in through the windy object
-   followed by _startWindy(), which rebuilds the field but does NOT clear the
-   canvas -- so the particle trails survive and the layer keeps animating
-   while the timeline plays, instead of blinking out on every step.        */
-// Px a REPRESENTATIVE current advances per frame (see vel_typ in meta).
-// Single knob: raise for longer, faster streaks; lower for shorter ones.
-const TARGET_PX = 3.4;
+   Particles advected on a canvas of their own, in place of leaflet-velocity.
+   That library rebuilds its field pixel by pixel and seeds every particle
+   anew on each call of start(), so feeding it a new frame every step of the
+   animation scattered the particles to random positions twice a second: they
+   jumped instead of following the change of the currents.  Here the particles
+   persist from frame to frame, the velocity is read from the regular grids at
+   each particle's position, and while the animation plays it is interpolated
+   linearly in time between the current output and the next one, so the paths
+   bend continuously as the flow and the waves change.  Positions are kept in
+   layer pixels of Leaflet, which do not change on a pan; a zoom reseeds them. */
+// Px a REPRESENTATIVE current advances per animation tick (see vel_typ in meta).
+const TARGET_PX = 1.5;
+const VEL_FPS = 30;                 // animation ticks per second
+const PART_AREA = 520;              // px^2 of visible water per particle
+const PART_AGE = [40, 90];          // lifetime of a particle in ticks
+const TRAIL_KEEP = 0.86;            // share of a trail kept from one tick to the next
+const STEP_MS = 320;                // ms per model output while playing
+let stepAt = 0;                     // time of the last step of the timeline
+
+/* Velocity [u,v] in m/s at lon/lat, output t, fraction f towards output t+1,
+   on the fine grid where it is the active view and covers the point, on the
+   coarse grid elsewhere.  Bilinear inside the wet area; next to the edge, where
+   a corner is empty, the nearest wet corner. */
+const _va=[0,0], _vb=[0,0], _vk=[0,0,0,0], _vw=[0,0,0,0];
+function velOn(grid,lon,lat,t,out){
+  const gm=G[grid]&&G[grid].meta;
+  if(!gm)return null;
+  const fi=(lon-gm.lon0)/gm.dx, fj=(gm.lat1-lat)/gm.dy;        // rows north-first
+  if(fi<0||fj<0||fi>gm.nx-1||fj>gm.ny-1)return null;
+  const day=Math.floor(t/META.frames_per_day), ft=t%META.frames_per_day;
+  const raw=velCache[grid][day];
+  if(!raw)return null;
+  const n=gm.nx*gm.ny, nf=raw.length/(2*n);
+  if(ft>=nf)return null;
+  const i0=Math.min(Math.floor(fi),gm.nx-2), j0=Math.min(Math.floor(fj),gm.ny-2);
+  const a=fi-i0, b=fj-j0, uo=ft*n, vo=nf*n+ft*n;
+  _vk[0]=j0*gm.nx+i0; _vk[1]=_vk[0]+1; _vk[2]=_vk[0]+gm.nx; _vk[3]=_vk[2]+1;
+  _vw[0]=(1-a)*(1-b); _vw[1]=a*(1-b); _vw[2]=(1-a)*b; _vw[3]=a*b;
+  let u=0,v=0,ws=0,best=-1,bw=-1;
+  for(let c=0;c<4;c++){
+    const qu=raw[uo+_vk[c]];
+    if(qu===I16_NAN)continue;
+    u+=_vw[c]*qu; v+=_vw[c]*raw[vo+_vk[c]]; ws+=_vw[c];
+    if(_vw[c]>bw){bw=_vw[c];best=c;}
+  }
+  if(best<0)return null;
+  if(ws<0.999){                     // edge of the wet area
+    if(bw<0.25)return null;
+    out[0]=raw[uo+_vk[best]]/1000; out[1]=raw[vo+_vk[best]]/1000;
+    return out;
+  }
+  out[0]=u/1000; out[1]=v/1000;
+  return out;
+}
+/* The result is a shared buffer, valid until the next call. */
+function velAtT(lon,lat,t,f){
+  let grid='coarse';
+  const fg=G.fine&&G.fine.meta;
+  if(activeGrid==='fine'&&fg&&lon>=fg.lon0&&lon<=fg.lon1&&lat>=fg.lat0&&lat<=fg.lat1
+     &&velCache.fine[Math.floor(t/META.frames_per_day)])grid='fine';
+  const a=velOn(grid,lon,lat,t,_va);
+  if(!a)return null;
+  if(!(f>0)||t+1>=TIMES.length)return a;
+  const b=velOn(grid,lon,lat,t+1,_vb);
+  if(!b)return a;
+  a[0]+=f*(b[0]-a[0]); a[1]+=f*(b[1]-a[1]);
+  return a;
+}
 
 class VelLayer{
-  /* Two leaflet-velocity layers, mirroring the two field overlays.  The coarse
-     one is always on so the offshore keeps its currents at lagoon zoom; the
-     fine one adds lagoon detail on top.  A leaflet-velocity layer carries one
-     regular grid, so they cannot be merged -- instead the coarse frame is
-     punched out over the fine grid's footprint, otherwise both would draw
-     particles there and the lagoon would animate at double density. */
-  constructor(){this.lyrs={};this.on=false;this.vmax=1;this.auto=true;}
-  /* leaflet-velocity turns our velocityScale into screen motion as
-        px_per_frame = v * VELOCITY_SCALE * mapArea^0.4 * px_per_degree
-     (lv 2.1.0 lines 809/826).  mapArea is the visible extent in DEGREES
-     squared, so it collapses as you zoom in: in the lagoon it drops to
-     ~0.005 deg^2, and a real 0.04 m/s current ends up moving a particle
-     0.7 px per frame -- a dot that never draws a trail.  maxVelocity cannot
-     rescue it, because that option only feeds the colour scale (line 866).
-     So solve the relation for velocityScale and re-apply it whenever the
-     range or the view changes. */
-  _velScale(){
-    if(!map)return 0.012;
-    const b=map.getBounds();
-    const area=Math.abs((b.getSouth()-b.getNorth())*(b.getWest()-b.getEast()));
-    const c=map.getCenter();
-    const p0=map.latLngToContainerPoint([c.lat,c.lng]);
-    const p1=map.latLngToContainerPoint([c.lat,c.lng+0.01]);
-    const pxDeg=Math.abs(p1.x-p0.x)/0.01;
-    const dpr=Math.pow(window.devicePixelRatio||1,1/3)||1;
-    const gm=G[activeGrid].meta;
-    // Anchor on the view's representative current, shifted by how far the user
-    // has pulled the range below its default -- so narrowing the range really
-    // does amplify the motion instead of only recolouring it.
-    const ref=Math.max(gm.vel_typ*(this.vmax/gm.range.vel),1e-4);
-    const denom=ref*pxDeg*Math.pow(Math.max(area,1e-9),0.4)*dpr;
-    return Math.min(Math.max(TARGET_PX/denom,1e-5),4);
-  }
-  refreshScale(){
-    const o={velocityScale:this._velScale()};
-    for(const k in this.lyrs)this.lyrs[k].setOptions(o);
-  }
-  _frame(grid,t,hole){
-    const g=G[grid].meta;
-    const day=Math.floor(t/META.frames_per_day), ft=t%META.frames_per_day;
-    const raw=velCache[grid][day];
-    if(!raw)return null;
-    const n=g.nx*g.ny, nf=raw.length/(2*n);
-    if(ft>=nf)return null;
-    const uo=ft*n, vo=nf*n+ft*n;
-    const u=new Array(n), v=new Array(n);
-    for(let k=0;k<n;k++){
-      const a=raw[uo+k], b=raw[vo+k];
-      u[k]=a===I16_NAN?null:a/1000;
-      v[k]=b===I16_NAN?null:b/1000;
-    }
-    if(hole){   // rows run north-first, matching how the payload was written
-      for(let j=0;j<g.ny;j++){
-        const lat=g.lat1-j*g.dy;
-        if(lat<hole.lat0||lat>hole.lat1)continue;
-        for(let i=0;i<g.nx;i++){
-          const lon=g.lon0+i*g.dx;
-          if(lon<hole.lon0||lon>hole.lon1)continue;
-          const k=j*g.nx+i;
-          u[k]=null; v[k]=null;
-        }
-      }
-    }
-    const hdr={la1:g.lat1,lo1:g.lon0,la2:g.lat0,lo2:g.lon1,
-               dx:g.dx,dy:g.dy,nx:g.nx,ny:g.ny,parameterUnit:'m.s-1'};
-    return [{header:{...hdr,parameterCategory:2,parameterNumber:2},data:u},
-            {header:{...hdr,parameterCategory:2,parameterNumber:3},data:v}];
-  }
+  constructor(){this.on=false;this.vmax=1;this.auto=true;this.cv=null;this.P=[];
+    this.raf=0;this.last=0;this.zoom=null;}
   show(){
     if(this.on)return;
     this.on=true;
-    this.render(currentT);   // layers are built by the first frame that exists
+    if(!this.cv){
+      this.cv=document.createElement('canvas');
+      this.cv.className='vel-cv leaflet-zoom-hide';
+      map.getPane('velPane').appendChild(this.cv);
+      this.ctx=this.cv.getContext('2d');
+    }
+    this.cv.style.display='';
+    this._fit(true);
+    this._loop();
   }
-  _build(grid,f){
-    this.lyrs[grid]=L.velocityLayer({
-      // The built-in readout is off on both layers: it reads the layer's own
-      // grid, and the coarse grid is punched out over the lagoon, so it
-      // reported "No data" exactly where the fine layer was drawing.  The
-      // readout below samples whichever grid is authoritative under the cursor.
-      displayValues:false,
-      data:f,maxVelocity:this.vmax,velocityScale:this._velScale(),
-      colorScale:META.cmaps[META.default_cmap.vel],
-      lineWidth:2.4,particleAge:90,frameRate:22,
-      particleMultiplier:1/220,
-      paneName:'velPane',   // above the painted fields, below the coastline
-    }).addTo(map);
+  hide(){
+    this.on=false;
+    if(this.raf)cancelAnimationFrame(this.raf);
+    this.raf=0;
+    if(this.cv){this.ctx.clearRect(0,0,this.cv.width,this.cv.height);this.cv.style.display='none';}
   }
-  _drop(grid){
-    if(this.lyrs[grid]){map.removeLayer(this.lyrs[grid]);delete this.lyrs[grid];}
+  /* Canvas over the visible map, in layer pixels.  Mercator conversion done
+     here rather than through Leaflet calls, which allocate an object per call
+     and would run thousands of times per tick. */
+  _fit(reseed){
+    if(!this.cv||!map)return;
+    const size=map.getSize(), dpr=window.devicePixelRatio||1;
+    const o=map.containerPointToLayerPoint([0,0]);
+    this.o={x:o.x,y:o.y}; this.w=size.x; this.h=size.y; this.dpr=dpr;
+    L.DomUtil.setPosition(this.cv,o);
+    this.cv.width=Math.round(size.x*dpr); this.cv.height=Math.round(size.y*dpr);
+    this.cv.style.width=size.x+'px'; this.cv.style.height=size.y+'px';
+    this.ctx.setTransform(dpr,0,0,dpr,0,0);
+    const po=map.getPixelOrigin(), z=map.getZoom();
+    this.po={x:po.x,y:po.y}; this.scale=256*Math.pow(2,z);
+    if(reseed||z!==this.zoom){this.zoom=z;this._seed();}
   }
-  hide(){for(const k in this.lyrs)this._drop(k);this.on=false;}
-  setRange(vmax){
-    this.vmax=vmax;
-    // Range drives colour AND particle motion, so lowering it to read the
-    // lagoon actually makes the currents legible instead of only recolouring.
-    const o={maxVelocity:vmax,velocityScale:this._velScale()};
-    for(const k in this.lyrs)this.lyrs[k].setOptions(o);
+  _lon(x){return ((x+this.po.x)/this.scale-0.5)*360;}
+  _lat(y){const m=(0.5-(y+this.po.y)/this.scale)*2*Math.PI;
+    return (2*Math.atan(Math.exp(m))-Math.PI/2)*180/Math.PI;}
+  _spawn(p){
+    for(let k=0;k<24;k++){
+      const x=this.o.x+Math.random()*this.w, y=this.o.y+Math.random()*this.h;
+      if(velAtT(this._lon(x),this._lat(y),currentT,0)){
+        p.x=x;p.y=y;p.age=0;p.max=PART_AGE[0]+Math.random()*(PART_AGE[1]-PART_AGE[0]);
+        p.dead=false;return p;
+      }
+    }
+    p.dead=true;p.age=0;return p;
   }
+  _seed(){
+    // particle count from the share of the view that is wet
+    let wet=0;
+    for(let k=0;k<300;k++)
+      if(velAtT(this._lon(this.o.x+Math.random()*this.w),
+                this._lat(this.o.y+Math.random()*this.h),currentT,0))wet++;
+    // no velocity loaded yet for this output: seed again once it arrives
+    this.dry=(wet===0);
+    const n=Math.round(Math.max(wet/300,0.02)*this.w*this.h/PART_AREA);
+    this.P=[];
+    for(let k=0;k<n;k++){
+      const p=this._spawn({});
+      p.age=Math.random()*p.max||0;   // staggered, so they do not all respawn together
+      this.P.push(p);
+    }
+    if(this.ctx)this.ctx.clearRect(0,0,this.w,this.h);
+  }
+  _loop(){
+    const step=now=>{
+      if(!this.on)return;
+      this.raf=requestAnimationFrame(step);
+      if(now-this.last<1000/VEL_FPS-2)return;
+      this.last=now;
+      this._tick(now);
+    };
+    this.raf=requestAnimationFrame(step);
+  }
+  _tick(now){
+    const ctx=this.ctx, P=this.P;
+    if(!ctx||!P.length)return;
+    const gm=G[activeGrid].meta;
+    const ref=Math.max(gm.vel_typ*(this.vmax/gm.range.vel),1e-4);
+    const kpx=TARGET_PX/ref;
+    const f=playing?Math.min((now-stepAt)/STEP_MS,1):0;
+    const stops=META.cmaps[META.default_cmap.vel], nb=stops.length;
+    const B=stops.map(()=>[]);
+    for(const p of P){
+      if(p.dead||p.age>p.max){this._spawn(p);if(p.dead)continue;}
+      const s=velAtT(this._lon(p.x),this._lat(p.y),currentT,f);
+      if(!s){this._spawn(p);continue;}
+      const nx=p.x+s[0]*kpx, ny=p.y-s[1]*kpx;
+      const c=Math.min(nb-1,Math.floor(Math.hypot(s[0],s[1])/this.vmax*nb));
+      B[c].push(p.x-this.o.x,p.y-this.o.y,nx-this.o.x,ny-this.o.y);
+      p.x=nx;p.y=ny;p.age++;
+    }
+    // fade the trails, then draw this tick's segments by colour
+    ctx.globalCompositeOperation='destination-in';
+    ctx.fillStyle='rgba(0,0,0,'+TRAIL_KEEP+')';
+    ctx.fillRect(0,0,this.w,this.h);
+    ctx.globalCompositeOperation='source-over';
+    ctx.lineWidth=1.7; ctx.lineCap='round'; ctx.globalAlpha=0.95;
+    for(let c=0;c<nb;c++){
+      const s=B[c];
+      if(!s.length)continue;
+      ctx.beginPath(); ctx.strokeStyle=stops[c];
+      for(let k=0;k<s.length;k+=4){ctx.moveTo(s[k],s[k+1]);ctx.lineTo(s[k+2],s[k+3]);}
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
+  // after a pan or zoom: new canvas extent, and new particles if the zoom changed
+  refreshScale(){if(this.on)this._fit(false);}
+  setRange(vmax){this.vmax=vmax;}
   applyAuto(){
     if(!this.auto)return;
     const r=G[activeGrid].meta.range.vel;
     this.setRange(r);
     return r;
   }
-  render(t){
-    if(!this.on)return;
-    const fg=G.fine&&G.fine.meta;
-    const useFine=(activeGrid==='fine')&&fg&&velCache.fine[Math.floor(t/META.frames_per_day)];
-    // Punch the fine footprint out of the coarse frame only while the fine
-    // layer is actually drawing there.
-    const hole=useFine?{lon0:fg.lon0,lon1:fg.lon1,lat0:fg.lat0,lat1:fg.lat1}:null;
-
-    for(const grid of ['coarse','fine']){
-      if(grid==='fine'&&!useFine){this._drop('fine');continue;}
-      const f=this._frame(grid,t,grid==='coarse'?hole:null);
-      if(!f){this._drop(grid);continue;}
-      const lyr=this.lyrs[grid];
-      if(!lyr){this._build(grid,f);continue;}
-      const w=lyr._windy;
-      if(w&&lyr._startWindy){
-        lyr.options.data=f;
-        w.setData(f);
-        lyr._startWindy();         // keeps trails; setData() would wipe them
-      }else{
-        lyr.setData(f);
-      }
-    }
-  }
+  // the particles read currentT at every tick, so a new output needs nothing
+  // here unless they were seeded before any velocity had loaded
+  render(t){if(this.on&&this.dry)this._fit(true);}
 }
 
 /* ---- current readout ---------------------------------------------------
-   Samples the finest grid that actually covers the cursor, so the lagoon
-   reports its own 45 m value rather than the 270 m one -- and reports at all,
-   which the layer-bound readout could not once the coarse frame was punched
-   out beneath the fine layer.                                              */
+   Samples the finest grid that covers the cursor, so the lagoon reports its
+   own 45 m value rather than the 270 m one.                                */
 function sampleVel(lon,lat,t){
   const day=Math.floor(t/META.frames_per_day), ft=t%META.frames_per_day;
   for(const grid of ['fine','coarse']){
@@ -1110,7 +1213,8 @@ const BASEMAPS={
   light:{tiles:ESRI+'World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
          land:{fillColor:'#e6e2da',fillOpacity:.95,color:'#a8a49b',weight:.6}},
 };
-let baseTheme='dark', tileLyr=null, landLyr=null, landGJ=null;
+// The light basemap is the default; the button in the panel switches to the dark one.
+let baseTheme='light', tileLyr=null, landLyr=null, landGJ=null;
 
 function applyBasemap(name){
   baseTheme=name;
@@ -1126,7 +1230,7 @@ function applyBasemap(name){
 }
 function toggleBasemap(){
   applyBasemap(baseTheme==='dark'?'light':'dark');
-  if(staBuilt)Object.keys(META.sta_info).forEach(n=>drawSta(n,currentT));
+  if(staBuilt&&staSel)drawSta(staSel,currentT);
   if(modalSta)drawStaBig(modalSta,currentT);
 }
 
@@ -1157,6 +1261,8 @@ function initMap(land){
   map.createPane('landPane');
   map.getPane('landPane').style.zIndex=450;
   map.getPane('landPane').style.pointerEvents='none';
+  map.createPane('staPane');                 // station markers, above the coastline
+  map.getPane('staPane').style.zIndex=460;
 
   applyBasemap(baseTheme);
 
@@ -1190,14 +1296,15 @@ function initMap(land){
     }
     syncScaleUI();
   });
-  // mapArea feeds the particle scaling, so it has to be re-derived after any
-  // pan or zoom, not only when the coarse/fine grid flips.
+  // The particle canvas follows the visible extent, so it is refitted after
+  // any pan, zoom or resize of the map.
   map.on('moveend',()=>{if(LAYERS&&LAYERS.vel)LAYERS.vel.refreshScale();});
+  map.on('resize',()=>{if(LAYERS&&LAYERS.vel)LAYERS.vel.refreshScale();});
   map.on('mousemove',updateReadout);
   map.on('mouseout',()=>updateReadout(null));
 
   buildPanel();
-  toggleSta();          // stations visible from the start, as in the old build
+  buildSta();           // stations visible from the start, in the box over the map
   const sl=document.getElementById('tslider');
   sl.max=TIMES.length-1;
   sl.value=currentT;
@@ -1340,35 +1447,74 @@ function seek(v){
 }
 function togglePlay(){
   playing=!playing;
-  document.getElementById('play-btn').textContent=playing?'Pause':'Play';
+  document.getElementById('play-btn').innerHTML=playing?'&#10074;&#10074; Pause':'&#9654; Play';
   if(playing){
+    stepAt=performance.now();
     playTimer=setInterval(()=>{
       currentT=(currentT+1)%TIMES.length;
+      stepAt=performance.now();       // the particles interpolate from here to the next output
       document.getElementById('tslider').value=currentT;
       seek(currentT);
-    },320);
+    },STEP_MS);
   }else clearInterval(playTimer);
 }
 
-/* ---- stations ---------------------------------------------------------- */
-function toggleSta(){
-  const sec=document.getElementById('sta-sec');
-  if(staBuilt){sec.style.display=sec.style.display==='none'?'':'none';return;}
+/* ---- menu of the vertical sections ------------------------------------- */
+function toggleSecMenu(ev){
+  const m=document.getElementById('sec3d');
+  if(!m)return true;                  // no menu: follow the link itself
+  if(ev&&ev.stopPropagation)ev.stopPropagation();
+  m.classList.toggle('open');
+  return false;
+}
+document.addEventListener('click',ev=>{
+  const m=document.getElementById('sec3d');
+  if(m&&m.classList.contains('open')&&!m.contains(ev.target))m.classList.remove('open');
+});
+
+/* ---- stations ----------------------------------------------------------
+   One chart in a box over the bottom left corner of the map, one tab per
+   station, and a marker on the map that selects its tab.                  */
+let staSel=null;
+const staLabel=n=>(META.sta_label&&META.sta_label[n])||n;
+function buildSta(){
+  const names=Object.keys(META.sta_info||{});
+  if(!names.length){document.getElementById('sta-box').style.display='none';return;}
   staBuilt=true;
-  Object.keys(META.sta_info).forEach(n=>{
-    sec.insertAdjacentHTML('beforeend',
-      '<div class="sc"><h4>'+n
-      +'<button class="expand" onclick="openSta(\''+n+'\')" title="open large">&#9974;</button>'
-      +'</h4><div id="sp-'+n+'" style="height:118px"></div></div>');
+  document.getElementById('sta-tabs').innerHTML=names.map(n=>
+    '<button data-n="'+n+'" onclick="selectSta(this.dataset.n)">'+staLabel(n)+'</button>').join('');
+  names.forEach(n=>{
+    const s=META.sta_info[n];
+    const mk=L.circleMarker([s.lat,s.lon],{pane:'staPane',radius:6,weight:2,
+      color:'#ffffff',fillColor:'#e0457b',fillOpacity:1});
+    mk.bindTooltip(staLabel(n),{direction:'top',offset:[0,-6],className:'sta-lbl'});
+    mk.on('click',()=>{if(document.getElementById('sta-box').style.display==='none')toggleSta();
+      selectSta(n);});
+    mk.addTo(map);
   });
-  Object.keys(META.sta_info).forEach(n=>drawSta(n,currentT));
+  selectSta(names[0]);
+}
+function selectSta(n){
+  staSel=n;
+  document.querySelectorAll('#sta-tabs button').forEach(b=>
+    b.classList.toggle('on',b.dataset.n===n));
+  drawSta(n,currentT);
+}
+function toggleSta(){
+  const box=document.getElementById('sta-box'), btn=document.getElementById('sta-open');
+  if(!staBuilt){buildSta();return;}
+  const hidden=box.style.display==='none';
+  box.style.display=hidden?'':'none';
+  btn.style.display=hidden?'none':'block';
+  if(hidden&&staSel)drawSta(staSel,currentT);
 }
 
 /* ---- enlarged station chart -------------------------------------------- */
 let modalSta=null;
 function openSta(name){
+  if(!name)return;
   modalSta=name;
-  document.getElementById('modal-title').textContent=name+' - water level';
+  document.getElementById('modal-title').textContent=staLabel(name)+' - water level';
   document.getElementById('modal').style.display='flex';
   drawStaBig(name,currentT);
 }
@@ -1385,21 +1531,38 @@ function plotTheme(){
 }
 function staTraces(name){
   const obs=META.sta_obs[name], mod=META.sta_model[name], tr=[];
+  const light=baseTheme==='light';
   if(obs)tr.push({x:TIMES,y:obs,type:'scatter',mode:'lines',name:'Observed',
-                  line:{color:'#58c8d9',width:1.7}});
+                  line:{color:light?'#0b7c8c':'#58c8d9',width:1.7}});
   if(mod)tr.push({x:TIMES,y:mod,type:'scatter',mode:'lines',name:'Model',
-                  line:{color:'#e8a860',width:1.7,dash:'dot'}});
+                  line:{color:light?'#c05a17':'#e8a860',width:1.7,dash:'dot'}});
   return tr;
+}
+/* Vertical range of the series without the first 12 hours, where the model
+   leaves its initial state with a transient that flattens the rest. */
+function staRange(name){
+  const skip=Math.round(META.frames_per_day/2);
+  let lo=Infinity, hi=-Infinity;
+  for(const s of [META.sta_obs[name],META.sta_model[name]]){
+    if(!s)continue;
+    for(let i=skip;i<s.length;i++){const v=s[i];
+      if(v===null||!isFinite(v))continue; if(v<lo)lo=v; if(v>hi)hi=v;}
+  }
+  if(!isFinite(lo))return null;
+  const pad=Math.max((hi-lo)*0.08,0.01);
+  return [lo-pad,hi+pad];
 }
 function drawStaBig(name,t){
   const th=plotTheme();
   const ax={color:th.ink,gridcolor:th.grid,zerolinecolor:th.grid,
             tickfont:{size:11},showgrid:true};
+  const ax0={...ax}, yr=staRange(name);
+  if(yr)ax.range=yr;
   Plotly.react('modal-plot',staTraces(name),{
     margin:{l:56,r:18,t:10,b:44},paper_bgcolor:'rgba(0,0,0,0)',
     plot_bgcolor:'rgba(0,0,0,0)',font:{color:th.ink,size:11},
     showlegend:true,legend:{orientation:'h',y:1.1},
-    xaxis:ax,yaxis:{...ax,title:{text:'water level (m)',font:{size:11}}},
+    xaxis:ax0,yaxis:{...ax,title:{text:'water level (m)',font:{size:11}}},
     shapes:[{type:'line',x0:TIMES[t],x1:TIMES[t],y0:0,y1:1,yref:'paper',
              line:{color:th.cursor,width:1.2,dash:'dot'}}],
   },{displayModeBar:true,responsive:true,
@@ -1409,26 +1572,26 @@ function drawSta(name,t){
   const th=plotTheme();
   const ax={color:th.tick,gridcolor:th.grid,zerolinecolor:th.grid,
             tickfont:{size:9},showgrid:true};
-  Plotly.react('sp-'+name,staTraces(name),{
-    margin:{l:34,r:8,t:4,b:24},paper_bgcolor:'rgba(0,0,0,0)',
+  const ax0={...ax}, yr=staRange(name);
+  if(yr)ax.range=yr;
+  Plotly.react('sta-plot',staTraces(name),{
+    margin:{l:34,r:8,t:16,b:22},paper_bgcolor:'rgba(0,0,0,0)',
     plot_bgcolor:'rgba(0,0,0,0)',font:{color:th.ink,size:9},
-    showlegend:true,legend:{orientation:'h',y:1.3,font:{size:9}},
-    xaxis:ax,yaxis:{...ax,title:{text:'m',font:{size:9}}},
+    showlegend:true,legend:{orientation:'h',x:1,xanchor:'right',y:1.02,yanchor:'bottom',font:{size:9}},
+    xaxis:ax0,yaxis:{...ax,title:{text:'m',font:{size:9}}},
     shapes:[{type:'line',x0:TIMES[t],x1:TIMES[t],y0:0,y1:1,yref:'paper',
              line:{color:th.cursor,width:1,dash:'dot'}}],
   },{displayModeBar:false,responsive:true});
 }
-// Moving the cursor is a relayout, not a redraw: a full Plotly.react on three
-// charts every 320 ms was enough to stutter the animation.
+// Moving the cursor is a relayout, not a redraw: a full Plotly.react every
+// step of the animation was enough to stutter it.
 function updateSta(t){
-  Object.keys(META.sta_info).forEach(n=>{
-    const el=document.getElementById('sp-'+n);
-    if(!el||!el.data)return;
+  const el=document.getElementById('sta-plot');
+  if(el&&el.data&&document.getElementById('sta-box').style.display!=='none')
     Plotly.relayout(el,{'shapes[0].x0':TIMES[t],'shapes[0].x1':TIMES[t]});
-  });
   if(modalSta){
-    const el=document.getElementById('modal-plot');
-    if(el&&el.data)Plotly.relayout(el,{'shapes[0].x0':TIMES[t],'shapes[0].x1':TIMES[t]});
+    const m=document.getElementById('modal-plot');
+    if(m&&m.data)Plotly.relayout(m,{'shapes[0].x0':TIMES[t],'shapes[0].x1':TIMES[t]});
   }
 }
 
