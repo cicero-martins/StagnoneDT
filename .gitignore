@@ -337,3 +337,7 @@ docs/dsd2026/
 # Vistas em perspectiva das secoes verticais (sections.nc e paginas html),
 # regeneraveis por scripts/extract_velocity_sections.py e pelos dois builders.
 outputs/wetwise_tab/sections_*/
+
+# Daily forecast cycles: downloaded products, forcing and logs, regenerable
+# by scripts/run_forecast_cycle.py
+data/forecast/

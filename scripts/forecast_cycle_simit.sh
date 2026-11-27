@@ -1,0 +1,152 @@
+#!/bin/bash
+# One cycle of the daily forecast on simit: set up, run and regrid.
+#   The run takes the configuration of WAV+VEG of the stratified ensemble
+#   (model/_veg_waves_ic3d, 8 partitions) with the forcing of the cycle,
+#   written by build_forecast_forcing.py and copied beforehand into
+#   $CYC/forcing. Two changes against that member:
+#     autoTimestep = 5, under which the stratified cold start with the canopy
+#       runs, and kept in the restarted cycles so that every cycle shares it
+#       (its effect on the hindcast was 0.0007 in drifter skill);
+#     initialFields.ini carries only the [Parameter] blocks of the canopy when
+#       the cycle restarts, since an [Initial] block would overwrite the state
+#       of the restart; from a cold start it also carries the CMEMS profiles of
+#       the forcing over the whole domain, the lagoon included.
+#   A restarted cycle takes the restart at its start from the output of an
+#   earlier cycle. All cycles use the partitioned grids of the member, so the
+#   restarts of one cycle fit the next.
+#   STATUS in the cycle directory ends as ok, or as failed with the reason.
+# Usage, on simit:
+#   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
+set -uo pipefail
+CYCLE=$1; S=$2; E=$3; PREV=$4
+FC=/storage/ciceromartinsjr/StagnoneDT/forecast
+CYC=$FC/$CYCLE
+D=$CYC/run
+TPL=$HOME/StagnoneDT/model/_veg_waves_ic3d
+IC=$HOME/StagnoneDT/model/dflowfm_v04AE_nodm_ic3d
+PICK=$HOME/simit_tools/simit_pick_cores.sh
+BIN=$HOME/Scaricati/delft3dfm/lnx64/bin
+PY=$HOME/miniconda3/envs/stagnone_extract/bin/python
+OLD=20250701to20250710
+N=8; T=8
+fail() { echo "failed: $*" > "$CYC/STATUS"; echo "$(date -Is) failed: $*"; exit 3; }
+echo running > "$CYC/STATUS"
+mountpoint -q /storage || fail "/storage not mounted"
+[[ -s "$CYC/forcing/TAG" ]] || fail "no forcing in $CYC/forcing"
+TAG=$(sed -n 1p "$CYC/forcing/TAG" | tr -d '\r')
+F0=$(sed -n 2p "$CYC/forcing/TAG" | tr -d '\r')
+S8=${S//-/}; E8=${E//-/}
+DUR=$(( $(date -ud "$E" +%s) - $(date -ud "$S" +%s) ))
+
+# -- set up --------------------------------------------------------------------
+rm -rf "$D"; mkdir -p "$D/wave" "$D/diag" "$D/restart_input"
+(cd "$TPL" && find . -maxdepth 1 -type f ! -name '*.cache' ! -name 'DFM_interpreted_*' ! -name '*.dia' \
+    ! -name '*.log' ! -name '*.bak' ! -name 'status.sh' ! -name "*$OLD*" ! -name 'nudge_salinity_temperature_*' \
+    ! -name 'ic3d_*' ! -name '*CMEMS*.bc' ! -name 'turbid_*.bc' -exec cp -p {} "$D/" \;)
+(cd "$TPL/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+    ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name '*.bnd' -exec cp -p {} "$D/wave/" \;)
+find "$CYC/forcing" -maxdepth 1 -type f ! -name TAG -exec cp -p {} "$D/" \;
+cp -p "$CYC"/forcing/wave/*.bnd "$D/wave/"
+sed -i -e "s/wind_blendedAE_u10n_$OLD\.nc/ifs_u10n_$TAG.nc/" \
+       -e "s/wind_blendedAE_v10n_$OLD\.nc/ifs_v10n_$TAG.nc/" \
+       -e "s/era5_msl_${OLD}_ERA5\.nc/ifs_msl_$TAG.nc/" \
+       -e "s/era5_chnk_${OLD}_ERA5\.nc/ifs_chnk_$TAG.nc/" \
+       -e "s/era5_mer_${OLD}_ERA5\.nc/ifs_mer_$TAG.nc/" \
+       -e "s/nudge_salinity_temperature_2025-07-01_00-00-00\.nc/nudge_salinity_temperature_${F0}_00-00-00.nc/" \
+       "$D"/Stagnone_dxy01_15m_new.ext "$D"/Stagnone_dxy01_15m_old.ext
+grep -q "$OLD\|2025-07-01" "$D"/Stagnone_dxy01_15m_new.ext "$D"/Stagnone_dxy01_15m_old.ext \
+    && fail "old window still referenced in the .ext"
+
+# initial fields: [General], the [Initial] blocks only from a cold start, then the canopy
+blocks() {   # $1 file, $2 awk test on the block text
+    awk -v want="$2" 'function flush() { if (b != "" && (want == "general" ? b ~ /^\[General\]/ :
+                       want == "param" ? b ~ /^\[Parameter\]/ :
+                       (b ~ /^\[Initial\]/ && b !~ /dataFile *= *ic3d_lagoon_/))) printf "%s", b; b = "" }
+         /^\[/ { flush() } { b = b $0 "\n" } END { flush() }' "$1"
+}
+{ blocks "$TPL/initialFields.ini" general
+  [[ $PREV == cold ]] && blocks "$IC/initialFields.ini" initial
+  blocks "$TPL/initialFields.ini" param; } > "$D/initialFields.ini"
+
+for m in "$D"/Stagnone_dxy01_15m*.mdu; do
+    sed -i -E -e "s/^(startDateTime +=) *[0-9]+/\1 ${S8}000000/" \
+              -e "s/^(stopDateTime +=) *[0-9]+/\1 ${E8}000000/" \
+              -e "s/^(tStop +=) *[0-9.]+/\1 ${DUR}.0/" \
+              -e 's/^(autoTimestep +=) *[0-9]+/\1 5/' "$m"
+    grep -qiE '^ *comInterval *=' "$m" || sed -i -E 's/^(mapInterval +=.*)$/\1\ncomInterval                       = 3600.0/' "$m"
+    p=$(basename "$m" .mdu | sed -n 's/.*_\(00[0-9][0-9]\)$/\1/p')
+    if [[ $PREV == cold ]]; then
+        sed -i -E -e 's/^(restartFile +=).*/\1/' -e 's/^(restartDateTime +=).*/\1/' "$m"
+    elif [[ -n $p ]]; then
+        sed -i -E -e "s#^(restartFile +=).*#\1 restart_input/Stagnone_dxy01_15m_${p}_${S8}_000000_rst.nc#" \
+                  -e "s/^(restartDateTime +=).*/\1 ${S8}000000/" "$m"
+    fi
+done
+sed -i -E "s#<time>0 3600 [0-9]+</time>#<time>0 3600 $DUR</time>#" "$D/dimr_config.xml"
+if [[ $PREV != cold ]]; then
+    for p in $(seq -f '%04g' 0 $((N - 1))); do
+        f=$(ls "$PREV"/run/DFM_OUTPUT_*/Stagnone_dxy01_15m_${p}_${S8}_000000_rst.nc 2>/dev/null | head -1)
+        [[ -n $f ]] || fail "no restart of partition $p at $S in $PREV"
+        cp -p "$f" "$D/restart_input/"
+    done
+fi
+
+# every file the .ext and the initial fields name must exist
+missing=$(cd "$D" && { grep -hiE '^\s*(forcingFile|locationFile|discharge|FILENAME)\s*=' *_new.ext *_old.ext \
+    | sed -E 's/^[^=]*=\s*//; s/\s.*$//'; grep -hE '^\s*dataFile\s*=' initialFields.ini | awk '{print $3}'; } \
+    | tr -d '\r' | sort -u | while read -r f; do [[ -f "$f" ]] || echo "$f"; done)
+[[ -z "$missing" ]] || fail "missing files: $missing"
+bad=$(grep -LE "^startDateTime += *${S8}000000" "$D"/Stagnone_dxy01_15m*.mdu
+      grep -LE '^autoTimestep += *5( |$)' "$D"/Stagnone_dxy01_15m*.mdu
+      grep -L "<time>0 3600 $DUR</time>" "$D/dimr_config.xml")
+[[ -z "$bad" ]] || fail "edit did not apply in: $bad"
+for q in stemheight stemdensity stemdiameter; do
+    grep -q "quantity *= *$q" "$D/initialFields.ini" || fail "initialFields.ini lacks $q"
+done
+if [[ $PREV == cold ]]; then
+    grep -q 'initialverticalsalinityprofile' "$D/initialFields.ini" || fail "cold start without profiles"
+else
+    grep -q '^\[Initial\]' "$D/initialFields.ini" && fail "[Initial] block in a restarted cycle"
+fi
+echo "$(date -Is) cycle $CYCLE set up: $S to $E, from ${PREV##*/}, forcing $TAG"
+
+# -- run -----------------------------------------------------------------------
+until CPUS=$(bash "$PICK" "$N" 1 $$); do sleep 120; done
+echo "$(date -Is) start on $CPUS"
+t0=$(date +%s)
+(
+    source /opt/intel/oneapi/setvars.sh > /dev/null 2>&1
+    export PATH=$BIN:$PATH
+    export OMP_NUM_THREADS=1 I_MPI_WAIT_MODE=1
+    export I_MPI_PIN=0 I_MPI_THREAD_YIELD=3 OMP_NUM_THREADS_SWAN=$T
+    cd "$D" && taskset -c "$CPUS" run_dimr.sh -c "$N" -m dimr_config.xml
+) > "$D/diag/run.log" 2>&1
+t1=$(date +%s)
+rm -f "$HOME/.simit_cores/$$.claim"
+if ! grep -q 'Computation finished' "$D"/DFM_OUTPUT_*/*_0000.dia 2>/dev/null; then
+    why=$(grep -m1 -E 'velocity magnitude above threshold|ERROR|forrtl' "$D/diag/run.log" | cut -c1-200)
+    fail "run did not finish after $((t1 - t0)) s${why:+: $why}"
+fi
+echo "$(date -Is) run finished, wall $((t1 - t0)) s"
+
+# -- checks and regrid ------------------------------------------------------------
+"$PY" - "$D" <<'PY' >> "$D/diag/checks.log" 2>&1 || fail "checks: $(tail -1 "$D/diag/checks.log")"
+import glob, sys
+import numpy as np, xarray as xr
+d = sys.argv[1]
+hw, sa, s1 = [], [], []
+for f in sorted(glob.glob(f'{d}/DFM_OUTPUT_*/*_0*_map.nc')):
+    x = xr.open_dataset(f)
+    hw.append(float(x['mesh2d_hwav'].std()))
+    sa.append(float(x['mesh2d_sa1'].max()))
+    s1.append(float(np.abs(x['mesh2d_s1']).max()))
+print('hwav std', max(hw), 'sa1 max', max(sa), 's1 max', max(s1))
+if max(hw) <= 0: sys.exit('mesh2d_hwav flat: wave coupling inactive')
+if max(sa) > 75: sys.exit(f'salinity {max(sa):.1f}: intertidal blowup')
+if max(s1) > 5: sys.exit(f'water level {max(s1):.2f} m')
+print('checks ok')
+PY
+"$PY" "$HOME/StagnoneDT/scripts/regrid_wetwise_source.py" --src "$D" --out "$CYC/regrid" \
+    > "$D/diag/regrid.log" 2>&1 || fail "regrid, see $D/diag/regrid.log"
+echo ok > "$CYC/STATUS"
+echo "$(date -Is) cycle $CYCLE ok"
