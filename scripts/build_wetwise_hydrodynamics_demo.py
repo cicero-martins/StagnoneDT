@@ -69,6 +69,9 @@ STATIONS = {
 # Names shown on the page; the keys above remain those of the in-situ files.
 STATION_LABELS = {'BocaNord': 'North Mouth', 'BocaSud': 'South Mouth',
                   'AltaVilaEst': 'Altavilla Est'}
+# Station series drawn as anomalies about their means after the first day,
+# since the gauges have no datum in common with the model.
+STA_ANOMALY = True
 
 def _cmap_stops(name, k=13):
     """Sample a real matplotlib / cmocean colormap instead of eyeballing hex."""
@@ -351,6 +354,42 @@ def station_model(dsf, dsc):
     return out
 
 
+def station_anomaly(obs, mod, times, skip):
+    """Observed and modelled series as anomalies about their own means.
+
+    The gauges of the lagoon share no common datum with each other or with the
+    model, so the absolute levels differ by an offset that carries no dynamic
+    information. Each mean is taken over the same instants, those after the
+    first `skip` frames (the model leaving its initial state) at which both
+    series exist, so that the two anomalies are directly comparable. The means
+    are returned with the series, since their difference is the datum offset.
+    """
+    o_out, m_out, means = {}, {}, {}
+    for name in mod:
+        o = np.array([np.nan if v is None else v for v in (obs.get(name) or [])], float)
+        m = np.array([np.nan if v is None else v for v in (mod.get(name) or [])], float)
+        n = len(times)
+        o = o[:n] if o.size else np.full(n, np.nan)
+        m = m[:n] if m.size else np.full(n, np.nan)
+        o = np.pad(o, (0, n - o.size), constant_values=np.nan)
+        m = np.pad(m, (0, n - m.size), constant_values=np.nan)
+        win = np.zeros(n, bool)
+        win[skip:] = True
+        both = win & np.isfinite(m) & (np.isfinite(o) if np.isfinite(o).any() else True)
+        mo = float(np.nanmean(o[both])) if np.isfinite(o[both]).any() else None
+        mm = float(np.nanmean(m[both])) if np.isfinite(m[both]).any() else None
+        means[name] = {'obs': None if mo is None else round(mo, 3),
+                       'model': None if mm is None else round(mm, 3)}
+
+        def ser(a, mu, raw):
+            if raw is None or mu is None:
+                return raw
+            return [None if not np.isfinite(x) else round(float(x - mu), 3) for x in a]
+        o_out[name] = ser(o, mo, obs.get(name))
+        m_out[name] = ser(m, mm, mod.get(name))
+    return o_out, m_out, means
+
+
 def pad_tracer(tracer, host):
     """The tracer run is shorter than the portal axis, so the tail is empty.
 
@@ -481,6 +520,10 @@ def build():
     print('Stations ...')
     meta['sta_obs'] = load_station_obs()
     meta['sta_model'] = station_model(ds['fine'], ds['coarse'])
+    if STA_ANOMALY:
+        meta['sta_obs'], meta['sta_model'], meta['sta_mean'] = station_anomaly(
+            meta['sta_obs'], meta['sta_model'], times, FRAMES_PER_DAY)
+        meta['sta_anom'] = True
     meta['sta_info'] = {k: {'lon': v['lon'], 'lat': v['lat']}
                         for k, v in STATIONS.items()}
     meta['sta_label'] = {k: STATION_LABELS.get(k, k) for k in STATIONS}
@@ -1525,7 +1568,7 @@ let modalSta=null;
 function openSta(name){
   if(!name)return;
   modalSta=name;
-  document.getElementById('modal-title').textContent=staLabel(name)+' - water level';
+  document.getElementById('modal-title').textContent=staLabel(name)+' - water level'+staAnomNote(name);
   document.getElementById('modal').style.display='flex';
   drawStaBig(name,currentT);
 }
@@ -1539,6 +1582,13 @@ function plotTheme(){
   return (baseTheme==='light')
     ? {tick:'#4c5966',grid:'#d8dde5',ink:'#16202c',cursor:'#16202c'}
     : {tick:'#6b7785',grid:'#1f2937',ink:'#9aa7b4',cursor:'#e6edf3'};
+}
+// The anomaly removes each series' own mean, so the title states both means.
+function staAnomNote(name){
+  const mu=META.sta_anom&&META.sta_mean&&META.sta_mean[name];
+  if(!mu)return '';
+  const f=v=>(v===null||v===undefined)?'-':(v>=0?'+':'')+v.toFixed(3);
+  return ' anomaly (means removed: observed '+f(mu.obs)+' m, model '+f(mu.model)+' m)';
 }
 function staTraces(name){
   const obs=META.sta_obs[name], mod=META.sta_model[name], tr=[];
@@ -1573,7 +1623,7 @@ function drawStaBig(name,t){
     margin:{l:56,r:18,t:10,b:44},paper_bgcolor:'rgba(0,0,0,0)',
     plot_bgcolor:'rgba(0,0,0,0)',font:{color:th.ink,size:11},
     showlegend:true,legend:{orientation:'h',y:1.1},
-    xaxis:ax0,yaxis:{...ax,title:{text:'water level (m)',font:{size:11}}},
+    xaxis:ax0,yaxis:{...ax,title:{text:(META.sta_anom?'anomaly of ':'')+'water level (m)',font:{size:11}}},
     shapes:[{type:'line',x0:TIMES[t],x1:TIMES[t],y0:0,y1:1,yref:'paper',
              line:{color:th.cursor,width:1.2,dash:'dot'}}],
   },{displayModeBar:true,responsive:true,
