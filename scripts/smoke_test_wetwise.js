@@ -106,7 +106,7 @@ const L = {
     on(ev, fn) { (this._h = this._h || {})[ev] = fn; },
     fire(ev) { if (this._h && this._h[ev]) this._h[ev](); },
     removeLayer(l) { if (l) l.removed = true; }, addLayer() {},
-    setView() { return this; }, setMinZoom() { return this; },
+    setView() { return this; }, setMinZoom() { return this; }, getMinZoom: () => 10.5,
     setMaxBounds() { return this; }, getBoundsZoom: () => 10.5,
   }),
   latLngBounds: c => ({
@@ -261,6 +261,16 @@ setTimeout(() => {
     if (getEl('vel-readout').style.display !== 'none') throw new Error('should be hidden outside the domain');
   });
 
+  // The automatic range of the currents follows the zoom above the opening view.
+  drive('current range by zoom', () => {
+    const got = [];
+    for (const z of [10.5, 11, 11.5, 12, 13]) {
+      zoom = z; mapInstance.fire('zoomend');
+      got.push(vm.runInContext('LAYERS.vel.vmax', sandbox));
+    }
+    const want = [vm.runInContext('META.grids.coarse.range.vel', sandbox), 0.7, 0.7, 0.15, 0.15];
+    if (got.some((v, i) => Math.abs(v - want[i]) > 1e-9)) throw new Error('ranges ' + got + ' vs ' + want);
+  });
   drive('particles after zoom out', () => {
     zoom = 10; mapInstance.fire('zoomend'); mapInstance.fire('moveend');
     sandbox.seek(212);

@@ -50,6 +50,14 @@ SRC_DESC = ('waves and seagrass canopy, fixed bed, stratified initial state '
 START_AVOID = ('2025-07-07T00:00', '2025-07-08T00:00')
 
 ZOOM_FINE = 12
+# Automatic range of the currents [m/s] by zoom above the opening view, in
+# pairs (zoom steps above the minimum zoom, range); below the first step the
+# range is that of the grid on screen. The opening view keeps the offshore p95
+# (~1.5 m/s), and the lagoon p95 (~0.13 m/s) one step in made the particles
+# race across the coarse field still in view, so an intermediate range covers
+# the next two steps. The particles advance in proportion to the range, so it
+# sets their speed as well as their colour. None leaves the range to the grid.
+VEL_AUTO_ZOOM = [[0.5, 0.7], [1.5, 0.15]]
 FRAMES_PER_DAY = 48
 U16_NAN = 65535
 I16_NAN = -32768
@@ -434,6 +442,7 @@ def build():
         'u16_nan': U16_NAN,
         'i16_nan': I16_NAN,
         'zoom_fine': ZOOM_FINE,
+        'vel_auto_zoom': VEL_AUTO_ZOOM,
         'turbidity_src': TRACER_LABEL if n_tracer else None,
         'turbidity_desc': TRACER_DESC if n_tracer else None,
         'turbidity_n_t': n_tracer,
@@ -1121,13 +1130,25 @@ class VelLayer{
   setRange(vmax){this.vmax=vmax;}
   applyAuto(){
     if(!this.auto)return;
-    const r=G[activeGrid].meta.range.vel;
+    const r=velAutoRange();
     this.setRange(r);
     return r;
   }
   // the particles read currentT at every tick, so a new output needs nothing
   // here unless they were seeded before any velocity had loaded
   render(t){if(this.on&&this.dry)this._fit(true);}
+}
+
+// Automatic range of the currents: that of the grid at the opening view, then
+// the steps of META.vel_auto_zoom counted in zoom levels above the minimum.
+function velAutoRange(){
+  let r=G[activeGrid].meta.range.vel;
+  const st=META.vel_auto_zoom;
+  if(st&&map&&map.getMinZoom){
+    const dz=map.getZoom()-map.getMinZoom();
+    for(const [d,v] of st)if(dz>=d-0.01)r=v;
+  }
+  return r;
 }
 
 /* ---- current readout ---------------------------------------------------
@@ -1337,7 +1358,10 @@ function initMap(land){
 
   map.on('zoomend',()=>{
     const need=map.getZoom()>=ZOOM_FINE?'fine':'coarse';
-    if(need===activeGrid)return;
+    if(need===activeGrid){                // same grid: only the range of the currents follows the zoom
+      if(LAYERS.vel.auto){LAYERS.vel.applyAuto();syncScaleUI();}
+      return;
+    }
     activeGrid=need;
     document.getElementById('res-badge').textContent=
       need==='fine'?'Lagoon detail - '+META.grids.fine.nx+'x'+META.grids.fine.ny+' cells'
@@ -1435,7 +1459,10 @@ function buildPanel(){
 
 // Slider position <-> value, quadratic so the low end (where the lagoon lives)
 // gets most of the travel.
-const scMax=k=>G[activeGrid].meta.range_max[k];
+// The ceiling of the currents never falls below their automatic range, which
+// at the intermediate zoom exceeds the ceiling of the lagoon grid.
+const scMax=k=>{const m=G[activeGrid].meta.range_max[k];
+  return k==='vel'?Math.max(m,velAutoRange()):m;};
 // Floor at 1.5% of the ceiling: below that the range stops meaning anything
 // (the old floor bottomed out at 0.001 m/s, which just saturated the ramp).
 function posToVal(k,p){const m=scMax(k),f=p/1000;return Math.max(m*f*f,m*0.015);}
