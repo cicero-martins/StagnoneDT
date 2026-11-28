@@ -135,11 +135,20 @@ import glob, sys
 import numpy as np, xarray as xr
 d = sys.argv[1]
 hw, sa, s1 = [], [], []
+# salinity on wet cells only (depth > 0.1 m) and level on wet cells with the
+# bed below 0 m: ponds on the land cells of the mesh (bed at +10 m) reach the
+# salinity cap of 80 and a level near their bed without any effect on the sea
+# or the lagoon
 for f in sorted(glob.glob(f'{d}/DFM_OUTPUT_*/*_0*_map.nc')):
     x = xr.open_dataset(f)
     hw.append(float(x['mesh2d_hwav'].std()))
-    sa.append(float(x['mesh2d_sa1'].max()))
-    s1.append(float(np.abs(x['mesh2d_s1']).max()))
+    z = x['mesh2d_s1']
+    wet = (z - x['mesh2d_flowelem_bl']) > 0.1
+    s = x['mesh2d_sa1']
+    if 'mesh2d_nLayers' in s.dims:
+        s = s.max('mesh2d_nLayers')
+    sa.append(float(s.where(wet).max()))
+    s1.append(float(np.abs(z.where(wet & (x['mesh2d_flowelem_bl'] < 0))).max()))
 print('hwav std', max(hw), 'sa1 max', max(sa), 's1 max', max(s1))
 if max(hw) <= 0: sys.exit('mesh2d_hwav flat: wave coupling inactive')
 if max(sa) > 75: sys.exit(f'salinity {max(sa):.1f}: intertidal blowup')

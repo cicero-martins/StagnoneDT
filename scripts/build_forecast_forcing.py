@@ -15,10 +15,15 @@ renaming in its two .ext files.
               ifs_u10n / ifs_v10n   10 m wind (the anemometer blend of the
                                     hindcasts is not available in real time);
               ifs_msl               mean sea level pressure;
-              ifs_mer               rainfall_rate, IFS precipitation plus the
-                                    ERA5 mean evaporation of the same calendar
-                                    month in the last year available, since
-                                    the open data carry no evaporation;
+              ifs_mer               rainfall_rate, the ERA5 mean evaporation
+                                    of the same calendar month in the last
+                                    year available, since the open data carry
+                                    no evaporation; the IFS precipitation is
+                                    added only with RAIN = True, because rain
+                                    on the land cells of the mesh (bed at
+                                    +10 m, Marettimo included) drives thin
+                                    films above 10 m/s and aborts the run, as
+                                    in the cycle of 28 November 2026;
               ifs_chnk              ERA5 mean Charnock of that month, for the
                                     same reason;
   bc, nudge, ic, laterals
@@ -63,6 +68,7 @@ MET_LAT = (37.25, 38.5)
 # data.ecmwf.int first, which has the run of the day earliest and answers 404 at
 # once beyond its three days, then the mirrors that keep the archive
 IFS_SOURCES = ('ecmwf', 'azure', 'google')
+RAIN = False   # IFS precipitation in rainfall_rate; see the module docstring
 PHY = (('zos', 'cmems_mod_med_phy-ssh_anfc_4.2km_PT15M-i'),
        ('uo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
        ('vo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
@@ -231,10 +237,11 @@ def ifs(cycle, f0, f1, raw, out, tag):
         used.add(f'{m[1]:02d}/{ye}')
     if not (np.isfinite(evap).all() and np.isfinite(chnk).all()):
         sys.exit('ERA5 monthly means do not cover the meteo grid')
-    mer = ds['tp_rate'].values + evap
+    mer = ds['tp_rate'].values + evap if RAIN else evap
     write('mer', mer, {'standard_name': 'rainfall_rate', 'long_name': 'rainfall_rate',
                        'units': 'mm day-1'},
-          src + f'; precipitation of IFS plus the ERA5 mean evaporation of {", ".join(sorted(used))}')
+          (src + '; precipitation of IFS plus the' if RAIN else 'ERA5') +
+          f' mean evaporation of {", ".join(sorted(used))}')
     write('chnk', chnk, {'standard_name': 'unknown', 'long_name': 'Charnock', 'units': 'Numeric'},
           f'ERA5 mean Charnock of {", ".join(sorted(used))}')
     c = ds.sel(latitude=37.75, longitude=12.5, method='nearest')
