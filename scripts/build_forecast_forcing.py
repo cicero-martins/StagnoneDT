@@ -88,6 +88,13 @@ def load_env():
 def cmems(raw, f0, f1):
     import copernicusmarine
     auth = dict(username=os.environ['CMEMS_USERNAME'], password=os.environ['CMEMS_PASSWORD'])
+    # files of another window (an earlier attempt of the same cycle, cold or
+    # restarted) overlap in time and break the merge of dfm_tools in the bc step
+    keep = f'_{f0:%Y-%m-%d}_{f1:%Y-%m-%d}.nc'
+    for old in raw.glob('cmems_*.nc'):
+        if not old.name.endswith(keep):
+            print(f'removing {old.name}, another window', flush=True)
+            old.unlink()
     for var, ds_id in PHY:
         out = raw / f'cmems_{var}_{f0:%Y-%m-%d}_{f1:%Y-%m-%d}.nc'
         if out.exists():
