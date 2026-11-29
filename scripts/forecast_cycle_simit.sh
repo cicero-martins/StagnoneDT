@@ -15,6 +15,9 @@
 #   earlier cycle. All cycles use the partitioned grids of the member, so the
 #   restarts of one cycle fit the next.
 #   STATUS in the cycle directory ends as ok, or as failed with the reason.
+#   TPL, when set, names another template with its own partitioned grids, such
+#   as _veg_waves_ic3d_noland (net of build_forecast_dryland_net.py); the
+#   restarts of one template fit only the cycles of the same template.
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -22,7 +25,7 @@ CYCLE=$1; S=$2; E=$3; PREV=$4
 FC=/storage/ciceromartinsjr/StagnoneDT/forecast
 CYC=$FC/$CYCLE
 D=$CYC/run
-TPL=$HOME/StagnoneDT/model/_veg_waves_ic3d
+TPL=${TPL:-$HOME/StagnoneDT/model/_veg_waves_ic3d}
 IC=$HOME/StagnoneDT/model/dflowfm_v04AE_nodm_ic3d
 PICK=$HOME/simit_tools/simit_pick_cores.sh
 BIN=$HOME/Scaricati/delft3dfm/lnx64/bin
@@ -76,10 +79,10 @@ for m in "$D"/Stagnone_dxy01_15m*.mdu; do
     grep -qiE '^ *comInterval *=' "$m" || sed -i -E 's/^(mapInterval +=.*)$/\1\ncomInterval                       = 3600.0/' "$m"
     p=$(basename "$m" .mdu | sed -n 's/.*_\(00[0-9][0-9]\)$/\1/p')
     if [[ $PREV == cold ]]; then
-        sed -i -E -e 's/^(restartFile +=).*/\1/' -e 's/^(restartDateTime +=).*/\1/' "$m"
+        sed -i -E -e 's/^(restartFile +=).*/\1/I' -e 's/^(restartDateTime +=).*/\1/I' "$m"
     elif [[ -n $p ]]; then
-        sed -i -E -e "s#^(restartFile +=).*#\1 restart_input/Stagnone_dxy01_15m_${p}_${S8}_000000_rst.nc#" \
-                  -e "s/^(restartDateTime +=).*/\1 ${S8}000000/" "$m"
+        sed -i -E -e "s#^(restartFile +=).*#\1 restart_input/Stagnone_dxy01_15m_${p}_${S8}_000000_rst.nc#I" \
+                  -e "s/^(restartDateTime +=).*/\1 ${S8}000000/I" "$m"
     fi
 done
 sed -i -E "s#<time>0 3600 [0-9]+</time>#<time>0 3600 $DUR</time>#" "$D/dimr_config.xml"
@@ -100,6 +103,8 @@ bad=$(grep -LE "^startDateTime += *${S8}000000" "$D"/Stagnone_dxy01_15m*.mdu
       grep -LE '^autoTimestep += *5( |$)' "$D"/Stagnone_dxy01_15m*.mdu
       grep -L "<time>0 3600 $DUR</time>" "$D/dimr_config.xml")
 [[ -z "$bad" ]] || fail "edit did not apply in: $bad"
+dry=$(grep -hiE '^dryPointsFile *=' "$D"/Stagnone_dxy01_15m*.mdu | sed -E 's/^[^=]*= *//; s/[ #].*$//' | sort -u)
+for f in $dry; do [[ -s "$D/$f" ]] || fail "dry-areas file $f missing"; done
 for q in stemheight stemdensity stemdiameter; do
     grep -q "quantity *= *$q" "$D/initialFields.ini" || fail "initialFields.ini lacks $q"
 done
