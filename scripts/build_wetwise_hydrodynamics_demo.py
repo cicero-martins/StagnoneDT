@@ -40,14 +40,15 @@ LDB = ROOT / 'data' / 'processed' / 'sicily_v05_manualEdited.ldb'
 INSITU = ROOT / 'data' / 'processed' / 'insitu_2025-26'
 HTML = OUT_DIR / 'index.html'
 
-# WAV+VEG of the stratified ensemble of Paper 1 runs 7-10 July, restarted from
+# WAV+VEG of the stratified ensemble of Paper 1 runs 2-10 July, restarted from
 # the WAV member of the same start, so the source is that WAV member up to
-# 06:00 on 7 July, past the restart transient (splice_wetwise_members.py).
+# 14:00 on 2 July, a tidal phase at which the two members agree in lagoon
+# water level within 0.006 m (median) (splice_wetwise_members.py).
 SRC_LABEL = 'WAV+VEG'
 SRC_DESC = ('waves and seagrass canopy, fixed bed, stratified initial state '
-            '(canopy from 7 July 06:00, waves alone before)')
+            '(canopy from 2 July 14:00, waves alone before)')
 # Window kept out of the choice of the opening frame (None for no window).
-START_AVOID = ('2025-07-07T00:00', '2025-07-08T00:00')
+START_AVOID = ('2025-07-02T00:00', '2025-07-03T00:00')
 
 ZOOM_FINE = 12
 # Automatic range of the currents [m/s] by zoom above the opening view, in

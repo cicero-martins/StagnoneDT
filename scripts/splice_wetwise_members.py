@@ -1,15 +1,15 @@
 """Join two regridded members into one portal source, at a given instant.
 
-The vegetated member of the stratified ensemble covers 7-10 July 2025 only,
-restarted on 7 July from the bare wave-coupled member of the same start. The
-portal source for 1-10 July is therefore the bare member up to a joint and
-the vegetated member from it on.
+The vegetated member of the stratified ensemble used by the portal covers
+2-10 July 2025, restarted on 2 July from the bare wave-coupled member of the
+same start. The portal source for 1-10 July is therefore the bare member up
+to a joint and the vegetated member from it on.
 
-The joint is not the restart instant. The canopy switched on at the restart
-excites an oscillation of the lagoon of 0.4-0.5 m at the mouths that decays
-in about 4 h, so the joint is placed at 06:00 on 7 July, after it. There the
-two members differ in lagoon water level by 0.017 m (median, 0.037 m p95)
-and in median surface speed by 0.008 m/s.
+The joint is not the restart instant. The canopy damps and delays the tide in
+the lagoon, so the difference in lagoon water level between the two members
+does not decay after the restart but oscillates with the tide, reaching 0.094 m
+(median) at 06:00 on 2 July on the ebb. The joint is placed at 14:00 on 2 July,
+where the two members differ by 0.006 m (median, 0.015 m p95).
 
 Both inputs are the demo_coarse.nc / demo_fine.nc caches written by
 regrid_wetwise_source.py; the output takes the same names.
