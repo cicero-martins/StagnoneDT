@@ -14,6 +14,7 @@ exist".
     python scripts/publish_wetwise_edito.py
     python scripts/publish_wetwise_edito.py --html-only   # after a front-end tweak
     python scripts/publish_wetwise_edito.py --sections WV- v04AE
+    python scripts/publish_wetwise_edito.py --forecast    # page of build_wetwise_forecast.py
 
 The --sections form publishes only the perspective views of the vertical
 sections, outputs/wetwise_tab/sections_<member>/{index,particles}.html with
@@ -92,7 +93,13 @@ def main():
                     help='push index.html only, skipping the data payload')
     ap.add_argument('--sections', nargs='+', metavar='MEMBER',
                     help='publish the section views of these members instead')
+    ap.add_argument('--forecast', action='store_true',
+                    help='publish the forecast page (build_wetwise_forecast.py) '
+                         'under forecast/ instead of the hindcast page')
     args = ap.parse_args()
+    global PORTAL
+    if args.forecast:
+        PORTAL = PORTAL.parent / 'forecast'
 
     if args.sections:
         pages = {m: sorted((PORTAL.parent / f'sections_{m}').glob('*.html')) +
@@ -114,6 +121,8 @@ def main():
 
     environ = mc_env(env)
     dest = f'{ALIAS}/{BUCKET}/{PREFIX}'
+    sub = '/forecast' if args.forecast else ''
+    page = dest + sub
     base = '{}/{}/{}'.format(env['AWS_S3_ENDPOINT'].rstrip('/'), BUCKET, PREFIX)
 
     if args.sections:
@@ -130,7 +139,7 @@ def main():
         return
 
     print('uploading index.html ...')
-    run(['cp', NO_CACHE, str(PORTAL / 'index.html'), f'{dest}/index.html'],
+    run(['cp', NO_CACHE, str(PORTAL / 'index.html'), f'{page}/index.html'],
         environ, check=True)
 
     if not args.html_only:
@@ -141,13 +150,13 @@ def main():
         # the destination, which silently produces data/data/... and a portal
         # that 404s on every field file.
         run(['mirror', '--overwrite', '--quiet',
-             str(PORTAL / 'data'), f'{dest}/data'], environ, check=True)
+             str(PORTAL / 'data'), f'{page}/data'], environ, check=True)
 
     print('making the prefix anonymously readable ...')
     run(['anonymous', 'set', 'download', dest], environ, check=True)
 
-    url = '{}/{}/{}/index.html'.format(
-        env['AWS_S3_ENDPOINT'].rstrip('/'), BUCKET, PREFIX)
+    url = '{}/{}/{}{}/index.html'.format(
+        env['AWS_S3_ENDPOINT'].rstrip('/'), BUCKET, PREFIX, sub)
     print('\npublic URL:\n  ' + url)
 
 

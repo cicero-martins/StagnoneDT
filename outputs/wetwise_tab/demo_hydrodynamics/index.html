@@ -193,7 +193,7 @@ body.light #wind-box .arr{fill:#b7791f;stroke:#b7791f}
       <div class="note" id="foot-note"></div>
     </div>
     <div id="map-wrap"><div id="map"></div><!-- portal-nav --><nav class="pnav">
-      <a class="on" href="index.html">Hindcast</a>
+      <a class="on" href="index.html">Hindcast</a><a href="forecast/index.html">Forecast</a>
       <!-- perspective views of the vertical sections, published under
            sections/<member>/ by publish_wetwise_edito.py --sections -->
       <div class="dd"><a href="sections/WV-/particles.html" id="sec-btn" onclick="return toggleSecMenu(event)">3D sections &#9662;</a>
@@ -204,13 +204,13 @@ body.light #wind-box .arr{fill:#b7791f;stroke:#b7791f}
         <div class="s3-m">v04AE &middot; uniform initial state, outside the Paper 1 ensemble</div>
         <div class="s3-r"><a href="sections/v04AE/particles.html">Particles</a><a href="sections/v04AE/index.html">Arrows</a></div>
       </div></div></nav><!-- /portal-nav -->
-      <div id="wind-box" style="display:none" title="Wind at the Altavilla Est station, 30 min mean">
+      <div id="wind-box" style="display:none">
         <svg viewBox="-26 -26 52 52"><circle class="ring" r="22"/>
           <text class="tick" y="-14.5">N</text>
           <g id="wind-arr"><line x1="0" y1="0" x2="0" y2="0" stroke-width="2.6" stroke-linecap="round"/>
             <path d="M0,0 l-5,-1 l5,8 l5,-8 z"/></g></svg>
-        <div><div class="wl">Wind, Altavilla Est</div><div class="wv" id="wind-v">-</div>
-          <div class="wl" id="wind-d">-</div></div>
+        <div><div class="wl" id="wind-l">Wind</div><div class="wv" id="wind-v">-</div>
+          <div class="wl" id="wind-d">-</div><div class="wl" id="wind-r"></div></div>
       </div>
       <div id="vel-readout" style="display:none"></div>
       <div id="sta-box">
@@ -845,7 +845,7 @@ function initMap(land){
   const sl=document.getElementById('tslider');
   sl.max=TIMES.length-1;
   sl.value=currentT;
-  document.getElementById('tlabel').textContent=TIMES[currentT];
+  document.getElementById('tlabel').textContent=tLabel(currentT);
   updateWind(currentT);
   document.getElementById('src-badge').textContent=META.source+' - '+META.source_desc;
   document.getElementById('res-badge').textContent='Coarse view - zoom in for lagoon detail';
@@ -980,9 +980,17 @@ function toggleLayer(key){
 }
 
 /* ---- timeline ---------------------------------------------------------- */
+/* frames before META.fc_start come from the analysis forcing, the others
+   from the forecast (same 'YYYY-MM-DD HH:MM' form, so strings compare) */
+function tLabel(t){
+  const s=TIMES[t];
+  if(!s)return '-';
+  if(!META.fc_start)return s;
+  return s+(s<META.fc_start?' · analysis':' · forecast');
+}
 function seek(v){
   currentT=+v;
-  document.getElementById('tlabel').textContent=TIMES[currentT]||'-';
+  document.getElementById('tlabel').textContent=tLabel(currentT);
   if(LAYERS)for(const k in LAYERS)LAYERS[k].render&&LAYERS[k].render(currentT);
   if(staBuilt)updateSta(currentT);
   updateWind(currentT);
@@ -993,6 +1001,11 @@ function updateWind(t){
   const W=META&&META.wind, box=document.getElementById('wind-box');
   if(!W){box.style.display='none';return;}
   box.style.display='flex';
+  box.title=META.met_title||'';
+  document.getElementById('wind-l').textContent=META.met_label||'Wind';
+  const R=META.rain, rr=R?R[t]:null;
+  document.getElementById('wind-r').textContent=
+    R?(rr==null?'rain: no data':'rain '+(rr<0.05?'0':rr.toFixed(1))+' mm/h'):'';
   const u=W.u[t], v=W.v[t], g=document.getElementById('wind-arr');
   if(u==null||v==null){g.style.display='none';
     document.getElementById('wind-v').textContent='no record';

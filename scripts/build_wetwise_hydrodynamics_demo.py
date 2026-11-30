@@ -49,6 +49,17 @@ SRC_DESC = ('waves and seagrass canopy, fixed bed, stratified initial state '
             '(canopy from 2 July 14:00, waves alone before)')
 # Window kept out of the choice of the opening frame (None for no window).
 START_AVOID = ('2025-07-02T00:00', '2025-07-03T00:00')
+# Opening frame forced to this instant (None: the liveliest frame).
+START_AT = None
+# Page of the portal built here: 'hindcast' at the root of the published
+# prefix, 'forecast' under forecast/ (build_wetwise_forecast.py).
+PAGE_KIND = 'hindcast'
+# First instant of the forecast part of the run (None in the hindcast); the
+# timeline labels the frames before it as analysis.
+FC_START = None
+# Panel of the wind (and rain, when the loader returns it) at the top right.
+MET_LABEL = 'Wind, Altavilla Est'
+MET_TITLE = 'Wind at the Altavilla Est station, 30 min mean'
 
 ZOOM_FINE = 12
 # Automatic range of the currents [m/s] by zoom above the opening view, in
@@ -561,7 +572,12 @@ def build():
     meta['sta_info'] = {k: {'lon': v['lon'], 'lat': v['lat']}
                         for k, v in STATIONS.items()}
     meta['sta_label'] = {k: STATION_LABELS.get(k, k) for k in STATIONS}
-    meta['wind'] = load_wind(times)
+    met = load_wind(times)
+    meta['wind'] = met and {'u': met['u'], 'v': met['v']}
+    meta['rain'] = met.get('rain') if met else None
+    meta['met_label'] = MET_LABEL
+    meta['met_title'] = MET_TITLE
+    meta['fc_start'] = FC_START
 
     # Open on a lively instant rather than on t=0, which is the flat initial
     # condition: currents are still zero there and the lagoon is level, so the
@@ -580,6 +596,8 @@ def build():
         win[(times >= pd.Timestamp(START_AVOID[0])) &
             (times < pd.Timestamp(START_AVOID[1]))] = np.nan
     meta['start_t'] = int(np.nanargmax(win))
+    if START_AT is not None:
+        meta['start_t'] = int(np.abs(times - pd.Timestamp(START_AT)).argmin())
     print(f"start_t = {meta['start_t']} ({meta['times'][meta['start_t']]}), "
           f"lagoon WL spread {spread[meta['start_t']]:.3f} m "
           f"vs {np.nanmedian(win):.3f} m median")
@@ -592,8 +610,7 @@ def build():
     (DATA_DIR / 'land.geojson').write_text(json.dumps(gj), encoding='utf-8')
     print(f"  land.geojson  {(DATA_DIR/'land.geojson').stat().st_size/1e3:.0f} kB")
 
-    HTML.write_text(PAGE.replace('__ZOOM_FINE__', str(ZOOM_FINE)), encoding='utf-8')
-    print(f'  index.html  {HTML.stat().st_size/1e3:.0f} kB')
+    write_html()
 
     for d in ds.values():
         d.close()
@@ -799,24 +816,24 @@ body.light #wind-box .arr{fill:#b7791f;stroke:#b7791f}
       <div class="note" id="foot-note"></div>
     </div>
     <div id="map-wrap"><div id="map"></div><!-- portal-nav --><nav class="pnav">
-      <a class="on" href="index.html">Hindcast</a>
+      __NAV_PAGES__
       <!-- perspective views of the vertical sections, published under
            sections/<member>/ by publish_wetwise_edito.py --sections -->
-      <div class="dd"><a href="sections/WV-/particles.html" id="sec-btn" onclick="return toggleSecMenu(event)">3D sections &#9662;</a>
+      <div class="dd"><a href="__ROOT__sections/WV-/particles.html" id="sec-btn" onclick="return toggleSecMenu(event)">3D sections &#9662;</a>
       <div id="sec3d">
         <div class="s3-h">Vertical sections in 3D</div>
         <div class="s3-m">WV- &middot; waves and canopy, fixed bed, stratified initial state</div>
-        <div class="s3-r"><a href="sections/WV-/particles.html">Particles</a><a href="sections/WV-/index.html">Arrows</a></div>
+        <div class="s3-r"><a href="__ROOT__sections/WV-/particles.html">Particles</a><a href="__ROOT__sections/WV-/index.html">Arrows</a></div>
         <div class="s3-m">v04AE &middot; uniform initial state, outside the Paper 1 ensemble</div>
-        <div class="s3-r"><a href="sections/v04AE/particles.html">Particles</a><a href="sections/v04AE/index.html">Arrows</a></div>
+        <div class="s3-r"><a href="__ROOT__sections/v04AE/particles.html">Particles</a><a href="__ROOT__sections/v04AE/index.html">Arrows</a></div>
       </div></div></nav><!-- /portal-nav -->
-      <div id="wind-box" style="display:none" title="Wind at the Altavilla Est station, 30 min mean">
+      <div id="wind-box" style="display:none">
         <svg viewBox="-26 -26 52 52"><circle class="ring" r="22"/>
           <text class="tick" y="-14.5">N</text>
           <g id="wind-arr"><line x1="0" y1="0" x2="0" y2="0" stroke-width="2.6" stroke-linecap="round"/>
             <path d="M0,0 l-5,-1 l5,8 l5,-8 z"/></g></svg>
-        <div><div class="wl">Wind, Altavilla Est</div><div class="wv" id="wind-v">-</div>
-          <div class="wl" id="wind-d">-</div></div>
+        <div><div class="wl" id="wind-l">Wind</div><div class="wv" id="wind-v">-</div>
+          <div class="wl" id="wind-d">-</div><div class="wl" id="wind-r"></div></div>
       </div>
       <div id="vel-readout" style="display:none"></div>
       <div id="sta-box">
@@ -1451,7 +1468,7 @@ function initMap(land){
   const sl=document.getElementById('tslider');
   sl.max=TIMES.length-1;
   sl.value=currentT;
-  document.getElementById('tlabel').textContent=TIMES[currentT];
+  document.getElementById('tlabel').textContent=tLabel(currentT);
   updateWind(currentT);
   document.getElementById('src-badge').textContent=META.source+' - '+META.source_desc;
   document.getElementById('res-badge').textContent='Coarse view - zoom in for lagoon detail';
@@ -1586,9 +1603,17 @@ function toggleLayer(key){
 }
 
 /* ---- timeline ---------------------------------------------------------- */
+/* frames before META.fc_start come from the analysis forcing, the others
+   from the forecast (same 'YYYY-MM-DD HH:MM' form, so strings compare) */
+function tLabel(t){
+  const s=TIMES[t];
+  if(!s)return '-';
+  if(!META.fc_start)return s;
+  return s+(s<META.fc_start?' · analysis':' · forecast');
+}
 function seek(v){
   currentT=+v;
-  document.getElementById('tlabel').textContent=TIMES[currentT]||'-';
+  document.getElementById('tlabel').textContent=tLabel(currentT);
   if(LAYERS)for(const k in LAYERS)LAYERS[k].render&&LAYERS[k].render(currentT);
   if(staBuilt)updateSta(currentT);
   updateWind(currentT);
@@ -1599,6 +1624,11 @@ function updateWind(t){
   const W=META&&META.wind, box=document.getElementById('wind-box');
   if(!W){box.style.display='none';return;}
   box.style.display='flex';
+  box.title=META.met_title||'';
+  document.getElementById('wind-l').textContent=META.met_label||'Wind';
+  const R=META.rain, rr=R?R[t]:null;
+  document.getElementById('wind-r').textContent=
+    R?(rr==null?'rain: no data':'rain '+(rr<0.05?'0':rr.toFixed(1))+' mm/h'):'';
   const u=W.u[t], v=W.v[t], g=document.getElementById('wind-arr');
   if(u==null||v==null){g.style.display='none';
     document.getElementById('wind-v').textContent='no record';
@@ -1789,8 +1819,16 @@ loadAll().catch(e=>{
 
 
 def write_html():
-    HTML.write_text(PAGE.replace('__ZOOM_FINE__', str(ZOOM_FINE)), encoding='utf-8')
-    print(f'index.html  {HTML.stat().st_size/1e3:.0f} kB')
+    root = '../' if PAGE_KIND == 'forecast' else ''
+    nav = ''.join(f'<a class="on" href="index.html">{name}</a>' if kind == PAGE_KIND else
+                  f'<a href="{root}{href}">{name}</a>'
+                  for kind, name, href in (('hindcast', 'Hindcast', 'index.html'),
+                                           ('forecast', 'Forecast', 'forecast/index.html')))
+    html = (PAGE.replace('__ZOOM_FINE__', str(ZOOM_FINE))
+                .replace('__NAV_PAGES__', nav)
+                .replace('__ROOT__', root))
+    HTML.write_text(html, encoding='utf-8')
+    print(f'  index.html  {HTML.stat().st_size/1e3:.0f} kB')
 
 
 if __name__ == '__main__':

@@ -16,7 +16,8 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const DIR = path.join(ROOT, 'outputs', 'wetwise_tab', 'demo_hydrodynamics');
+const DIR = process.argv[2] ? path.resolve(process.argv[2])
+  : path.join(ROOT, 'outputs', 'wetwise_tab', 'demo_hydrodynamics');
 const HTML = path.join(DIR, 'index.html');
 
 const errors = [];
@@ -195,9 +196,11 @@ setTimeout(() => {
   const status = getEl('ld-status').textContent;
   if (/^Failed/.test(status)) errors.push('loadAll: ' + status);
 
-  const drive = (label, fn) => { try { fn(); } catch (e) { errors.push(label + ': ' + e.message); } };
+  const drive = (label, fn) => { try { fn(); } catch (e) { errors.push(label + ': ' + e.message + (process.env.SMOKE_STACK ? '\n' + e.stack : '')); } };
+  // frame indices written for the 433 frames of the hindcast, folded into shorter runs
+  const fr = k => k % vm.runInContext('TIMES.length', sandbox);
 
-  drive('seek', () => sandbox.seek(200));
+  drive('seek', () => sandbox.seek(fr(200)));
   drive('toggleLayer hwav', () => sandbox.toggleLayer('hwav'));
   drive('onCmap wl->balance', () => sandbox.onCmap('wl', 'balance'));
   drive('onCmap hwav->viridis', () => sandbox.onCmap('hwav', 'viridis'));
@@ -207,12 +210,12 @@ setTimeout(() => {
   drive('onScale vel', () => sandbox.onScale('vel', 300));
   drive('resetScale vel', () => sandbox.resetScale('vel'));
   drive('zoom to fine', () => { zoom = 14; mapInstance.fire('zoomend'); });
-  drive('seek at fine', () => sandbox.seek(210));
+  drive('seek at fine', () => sandbox.seek(fr(210)));
   // The particles read the fine grid over the lagoon and the coarse grid
   // offshore at lagoon zoom, and are drawn from frame to frame.
   drive('currents over the lagoon and offshore', () => {
-    if (!sandbox.velAtT(12.460, 37.870, 210, 0)) throw new Error('no current over the lagoon');
-    if (!sandbox.velAtT(12.05, 37.95, 210, 0)) throw new Error('no current offshore');
+    if (!sandbox.velAtT(12.460, 37.870, fr(210), 0)) throw new Error('no current over the lagoon');
+    if (!sandbox.velAtT(12.05, 37.95, fr(210), 0)) throw new Error('no current offshore');
   });
   drive('particles drawn', () => {
     segments = 0;
@@ -222,9 +225,9 @@ setTimeout(() => {
   });
   // While playing, the current at a fraction of the step lies between the two outputs.
   drive('current interpolated in time', () => {
-    const a = sandbox.velAtT(12.05, 37.95, 210, 0).slice();
-    const b = sandbox.velAtT(12.05, 37.95, 211, 0).slice();
-    const m = sandbox.velAtT(12.05, 37.95, 210, 0.5).slice();
+    const a = sandbox.velAtT(12.05, 37.95, fr(210), 0).slice();
+    const b = sandbox.velAtT(12.05, 37.95, fr(211), 0).slice();
+    const m = sandbox.velAtT(12.05, 37.95, fr(210), 0.5).slice();
     for (const k of [0, 1]) {
       if (Math.abs(m[k] - (a[k] + b[k]) / 2) > 1e-9) throw new Error('not midway: ' + [a, b, m]);
     }
@@ -241,10 +244,10 @@ setTimeout(() => {
   drive('show stations', () => sandbox.toggleSta());
   drive('openSta BocaNord', () => sandbox.openSta('BocaNord'));
   drive('sections menu', () => sandbox.toggleSecMenu({ stopPropagation() {} }));
-  drive('seek with modal open', () => sandbox.seek(215));
+  drive('seek with modal open', () => sandbox.seek(fr(215)));
   drive('closeSta', () => sandbox.closeSta());
   drive('basemap -> light', () => sandbox.toggleBasemap());
-  drive('seek on light', () => sandbox.seek(218));
+  drive('seek on light', () => sandbox.seek(fr(218)));
   drive('basemap -> dark', () => sandbox.toggleBasemap());
   drive('zoom back to coarse', () => { zoom = 10; mapInstance.fire('zoomend'); });
   // Regression: the readout used to read the coarse layer's own grid, which is
@@ -265,7 +268,7 @@ setTimeout(() => {
     if (!/270 m/.test(el.innerHTML)) throw new Error('not sampling the coarse grid: ' + el.innerHTML);
   });
   drive('wind arrow', () => {
-    sandbox.seek(5);
+    sandbox.seek(fr(5));
     if (getEl('wind-box').style.display !== 'flex') throw new Error('wind box hidden');
     if (!/^\d+\.\d m\/s$/.test(getEl('wind-v').textContent)) throw new Error('speed: ' + getEl('wind-v').textContent);
     if (!/^from [NESW]{1,3} \(\d+°\)$/.test(getEl('wind-d').textContent)) throw new Error('direction: ' + getEl('wind-d').textContent);
@@ -288,7 +291,7 @@ setTimeout(() => {
   });
   drive('particles after zoom out', () => {
     zoom = 10; mapInstance.fire('zoomend'); mapInstance.fire('moveend');
-    sandbox.seek(212);
+    sandbox.seek(fr(212));
     segments = 0; runFrames(10);
     if (segments === 0) throw new Error('no particle segment drawn at the coarse view');
   });
@@ -307,7 +310,7 @@ setTimeout(() => {
         throw new Error(key + ' did not re-attach (attached ' + before + ' -> ' + after + ')');
       }
       const paintedBefore = overlays.reduce((s, o) => s + o.painted, 0);
-      sandbox.seek(220);
+      sandbox.seek(fr(220));
       const paintedAfter = overlays.reduce((s, o) => s + o.painted, 0);
       if (paintedAfter <= paintedBefore) throw new Error(key + ' re-shown but never repainted');
     });
