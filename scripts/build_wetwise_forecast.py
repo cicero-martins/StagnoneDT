@@ -6,7 +6,7 @@ This script copies them, with the STATUS of the cycle, and builds the page
 with build_wetwise_hydrodynamics_demo.py under outputs/wetwise_tab/forecast,
 published under <prefix>/forecast/ by publish_wetwise_edito.py --forecast.
 
-Against the hindcast page:
+Against the hindcast page (both drop the first day of the run, SKIP_FRAMES):
   the frames before D 00:00 come from the analysis forcing of the cycle and
     are labelled as analysis, the others as forecast, and the page opens at
     the frame nearest to the build time;
@@ -126,7 +126,7 @@ def main():
     bw.MET_LABEL = 'Wind and rain, IFS'
     bw.MET_TITLE = ('ECMWF IFS forcing of the cycle at the centre of the lagoon '
                     f'({LAGOON[0]} E, {LAGOON[1]} N)')
-    bw.load_station_obs = lambda: {k: None for k in bw.STATIONS}
+    bw.load_station_obs = lambda times: {k: None for k in bw.STATIONS}
     bw.load_wind = met_loader(forcing)
     # payload of an earlier cycle: velocity files are per day and the run
     # length is fixed, but clear them so a shorter run leaves nothing stale

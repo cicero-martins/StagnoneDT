@@ -49,6 +49,9 @@ SRC_DESC = ('waves and seagrass canopy, fixed bed, stratified initial state '
             '(canopy from 2 July 14:00, waves alone before)')
 # Window kept out of the choice of the opening frame (None for no window).
 START_AVOID = ('2025-07-02T00:00', '2025-07-03T00:00')
+# Frames dropped at the start of the run: the first day carries the adjustment
+# of the model to its initial state (or to the restart in the forecast).
+SKIP_FRAMES = 48
 # Opening frame forced to this instant (None: the liveliest frame).
 START_AT = None
 # Page of the portal built here: 'hindcast' at the root of the published
@@ -333,8 +336,8 @@ def frame_stats(a, cut):
     return {'lo': f(lo), 'hi': f(hi), 'mean': f(mn)}
 
 
-def load_station_obs():
-    T0, T1 = pd.Timestamp('2025-07-01'), pd.Timestamp('2025-07-10')
+def load_station_obs(times):
+    T0, T1 = times[0], times[-1]
     out = {}
     for name, info in STATIONS.items():
         fp = INSITU / info['csv']
@@ -350,7 +353,7 @@ def load_station_obs():
                 if any(k in c.lower() for k in
                        ('wl', 'waterlevel', 'water_level', 'h_m', 'level'))]
         col = cols[0] if cols else df.columns[0]
-        s = df[col].resample('30min').mean()
+        s = df[col].resample('30min').mean().reindex(times)
         out[name] = [None if not np.isfinite(x) else round(float(x), 3)
                      for x in s.values]
     return out
@@ -460,9 +463,9 @@ def build():
         if tp.exists():
             t = xr.open_dataset(tp).load()
             d = d.assign(turbidity=pad_tracer(t, d))
-            n_tracer = int(t.sizes['time'])
+            n_tracer = max(int(t.sizes['time']) - SKIP_FRAMES, 0)
             t.close()
-        ds[g] = fill_coast(d)
+        ds[g] = fill_coast(d.isel(time=slice(SKIP_FRAMES, None)))
     times = pd.to_datetime(ds['coarse']['time'].values)
     n_t = len(times)
     n_days = int(np.ceil(n_t / FRAMES_PER_DAY))
@@ -563,11 +566,11 @@ def build():
         write_velocity(d, g, n_days)
 
     print('Stations ...')
-    meta['sta_obs'] = load_station_obs()
+    meta['sta_obs'] = load_station_obs(times)
     meta['sta_model'] = station_model(ds['fine'], ds['coarse'])
     if STA_ANOMALY:
         meta['sta_obs'], meta['sta_model'], meta['sta_mean'] = station_anomaly(
-            meta['sta_obs'], meta['sta_model'], times, FRAMES_PER_DAY)
+            meta['sta_obs'], meta['sta_model'], times, max(FRAMES_PER_DAY - SKIP_FRAMES, 0))
         meta['sta_anom'] = True
     meta['sta_info'] = {k: {'lon': v['lon'], 'lat': v['lat']}
                         for k, v in STATIONS.items()}
@@ -1290,6 +1293,7 @@ async function loadAll(){
   setLoad(4,'Metadata...');
   META=await fetchJSON('data/meta.json');
   TIMES=META.times; N_DAYS=META.n_days;
+  DEFS=DEFS_ALL.filter(d=>d.key!=='turbidity'||META.turbidity_src);
   U16_NAN=META.u16_nan; I16_NAN=META.i16_nan;
   // t=0 is the flat initial condition -- no currents, level lagoon.  Open on
   // the liveliest instant instead (picked at build time).
@@ -1483,12 +1487,14 @@ function initMap(land){
 
 /* ---- panel ------------------------------------------------------------- */
 const eyeOn={wl:true,vel:true,hwav:false,turbidity:false};
-const DEFS=[
+const DEFS_ALL=[
   {key:'wl',  label:'Water Level',      unit:'m',   sym:true},
   {key:'vel', label:'Surface Velocity', unit:'m/s', sym:false},
   {key:'hwav',label:'Wave Height',      unit:'m',   sym:false},
   {key:'turbidity',label:'Turbidity Tracer',unit:'',sym:false},
 ];
+// the turbidity layer is listed only when the page carries a tracer scenario
+let DEFS=DEFS_ALL;
 
 function buildPanel(){
   const el=document.getElementById('layer-list');

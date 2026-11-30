@@ -667,6 +667,7 @@ async function loadAll(){
   setLoad(4,'Metadata...');
   META=await fetchJSON('data/meta.json');
   TIMES=META.times; N_DAYS=META.n_days;
+  DEFS=DEFS_ALL.filter(d=>d.key!=='turbidity'||META.turbidity_src);
   U16_NAN=META.u16_nan; I16_NAN=META.i16_nan;
   // t=0 is the flat initial condition -- no currents, level lagoon.  Open on
   // the liveliest instant instead (picked at build time).
@@ -860,12 +861,14 @@ function initMap(land){
 
 /* ---- panel ------------------------------------------------------------- */
 const eyeOn={wl:true,vel:true,hwav:false,turbidity:false};
-const DEFS=[
+const DEFS_ALL=[
   {key:'wl',  label:'Water Level',      unit:'m',   sym:true},
   {key:'vel', label:'Surface Velocity', unit:'m/s', sym:false},
   {key:'hwav',label:'Wave Height',      unit:'m',   sym:false},
   {key:'turbidity',label:'Turbidity Tracer',unit:'',sym:false},
 ];
+// the turbidity layer is listed only when the page carries a tracer scenario
+let DEFS=DEFS_ALL;
 
 function buildPanel(){
   const el=document.getElementById('layer-list');
