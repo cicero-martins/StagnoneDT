@@ -64,7 +64,7 @@ def load_mesh_and_data(src):
         raise SystemExit(f'no partitioned map.nc under {src}')
     print(f'Opening {len(files)} partitions ...')
 
-    cx, cy, xb, yb = [], [], [], []
+    cx, cy, xb, yb, bl = [], [], [], [], []
     fields = {v: [] for v in VARS}
     times = None
 
@@ -76,6 +76,7 @@ def load_mesh_and_data(src):
         cy.append(ds['mesh2d_face_y'].values)
         xb.append(ds['mesh2d_face_x_bnd'].values)
         yb.append(ds['mesh2d_face_y_bnd'].values)
+        bl.append(ds['mesh2d_flowelem_bl'].values.astype(np.float32))
         for v in VARS:
             if v not in ds:
                 fields[v].append(None)
@@ -91,6 +92,7 @@ def load_mesh_and_data(src):
     cy = np.concatenate(cy)
     xb = np.concatenate(xb)
     yb = np.concatenate(yb)
+    bl = np.concatenate(bl)
 
     # Ghost cells are shared between neighbouring partitions; Delaunay chokes
     # on exact duplicates, so keep one face per coordinate.
@@ -104,6 +106,23 @@ def load_mesh_and_data(src):
             print(f'  {v}: absent from this run')
             continue
         data[v] = np.concatenate(fields[v], axis=1)[:, keep]
+
+    # Land cells. The mesh carries the islands and the coast as cells with the
+    # bed up to +10 m, which take water only from rain; with the drying
+    # threshold of the forecast cycles (epsHu 0.01 m) a rain film counts as
+    # wet there, and its level, up to 10 m, spread over the neighbouring sea
+    # by the interpolation. A cell whose bed lies above the highest level the
+    # sea reaches in the run (over the cells with the bed below 0) is left out.
+    bl = bl[keep]
+    s1 = data['mesh2d_s1']
+    s1 = np.where(np.abs(s1) > 1e9, np.nan, s1)
+    top = float(np.nanmax(s1[:, bl < 0]))
+    land = bl > top
+    for v in VARS:
+        if data[v] is not None:
+            data[v][:, land] = np.nan
+    print(f'  {int(land.sum())} faces with the bed above the highest sea level '
+          f'of the run ({top:.2f} m) left out')
 
     print(f'  faces {cx.size} -> {keep.size} unique, {len(times)} timesteps')
     return cx[keep], cy[keep], xb[keep], yb[keep], times, data

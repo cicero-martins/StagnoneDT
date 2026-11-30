@@ -215,7 +215,7 @@ setTimeout(() => {
   // offshore at lagoon zoom, and are drawn from frame to frame.
   drive('currents over the lagoon and offshore', () => {
     if (!sandbox.velAtT(12.460, 37.870, fr(210), 0)) throw new Error('no current over the lagoon');
-    if (!sandbox.velAtT(12.05, 37.95, fr(210), 0)) throw new Error('no current offshore');
+    if (!sandbox.velAtT(12.00, 37.95, fr(210), 0)) throw new Error('no current offshore');
   });
   drive('particles drawn', () => {
     segments = 0;
@@ -225,9 +225,9 @@ setTimeout(() => {
   });
   // While playing, the current at a fraction of the step lies between the two outputs.
   drive('current interpolated in time', () => {
-    const a = sandbox.velAtT(12.05, 37.95, fr(210), 0).slice();
-    const b = sandbox.velAtT(12.05, 37.95, fr(211), 0).slice();
-    const m = sandbox.velAtT(12.05, 37.95, fr(210), 0.5).slice();
+    const a = sandbox.velAtT(12.00, 37.95, fr(210), 0).slice();
+    const b = sandbox.velAtT(12.00, 37.95, fr(211), 0).slice();
+    const m = sandbox.velAtT(12.00, 37.95, fr(210), 0.5).slice();
     for (const k of [0, 1]) {
       if (Math.abs(m[k] - (a[k] + b[k]) / 2) > 1e-9) throw new Error('not midway: ' + [a, b, m]);
     }
@@ -262,7 +262,7 @@ setTimeout(() => {
     if (!/45 m/.test(el.innerHTML)) throw new Error('not sampling the fine grid: ' + el.innerHTML);
   });
   drive('readout offshore', () => {
-    sandbox.updateReadout({ latlng: { lat: 37.95, lng: 12.05 } });
+    sandbox.updateReadout({ latlng: { lat: 37.95, lng: 12.00 } });
     const el = getEl('vel-readout');
     if (el.style.display === 'none') throw new Error('hidden offshore');
     if (!/270 m/.test(el.innerHTML)) throw new Error('not sampling the coarse grid: ' + el.innerHTML);
