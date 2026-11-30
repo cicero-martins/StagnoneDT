@@ -70,10 +70,11 @@ I16_NAN = -32768
 # derived over the lagoon proper, not over the whole grid.
 LAGOON_STATS_BOX = (12.435, 12.490, 37.832, 37.903)   # lon0, lon1, lat0, lat1
 
+# Gauge positions of the observation file of the model (Stagnone_dxy01_15m_obs.xyn).
 STATIONS = {
-    'BocaNord':    {'csv': 'BN_wl_UTC.csv', 'lon': 12.4245, 'lat': 37.9008},
-    'BocaSud':     {'csv': 'BS_wl_UTC.csv', 'lon': 12.4356, 'lat': 37.8312},
-    'AltaVilaEst': {'csv': 'AE_wl_UTC.csv', 'lon': 12.4782, 'lat': 37.8660},
+    'BocaNord':    {'csv': 'BN_wl_UTC.csv', 'lon': 12.457240, 'lat': 37.905274},
+    'BocaSud':     {'csv': 'BS_wl_UTC.csv', 'lon': 12.449667, 'lat': 37.842221},
+    'AltaVilaEst': {'csv': 'AE_wl_UTC.csv', 'lon': 12.451652, 'lat': 37.891785},
 }
 # Names shown on the page; the keys above remain those of the in-situ files.
 STATION_LABELS = {'BocaNord': 'North Mouth', 'BocaSud': 'South Mouth',
