@@ -79,6 +79,9 @@ STATIONS = {
 # Names shown on the page; the keys above remain those of the in-situ files.
 STATION_LABELS = {'BocaNord': 'North Mouth', 'BocaSud': 'South Mouth',
                   'AltaVilaEst': 'Altavilla Est'}
+# Wind of the arrow at the top right: eastward and northward components [m/s]
+# of the Altavilla Est station, 10 min record.
+WIND_CSV = 'AE_wind_UTC.csv'
 # Station series drawn as anomalies about their means after the first day,
 # since the gauges have no datum in common with the model.
 STA_ANOMALY = True
@@ -342,6 +345,26 @@ def load_station_obs():
     return out
 
 
+def load_wind(times):
+    """Wind of the Altavilla Est station, as 30 min means of the eastward and
+    northward components at the frames of the portal.
+
+    The station stands inside the lagoon and is the source of the wind blend
+    that forces the model over it. Frames without record carry None."""
+    fp = INSITU / WIND_CSV
+    if not fp.exists():
+        return None
+    df = pd.read_csv(fp, parse_dates=['time'], index_col='time').sort_index()
+    half = pd.Timedelta(minutes=15)
+    df = df.loc[times[0] - half:times[-1] + half, ['u10', 'v10']]
+    # centred means, so the arrow of a frame describes the 30 min around it
+    m = df.resample('30min', offset='15min').mean()
+    m.index = m.index + half
+    m = m.reindex(times)
+    f = lambda v: [None if not np.isfinite(x) else round(float(x), 2) for x in v]
+    return {'u': f(m['u10'].values), 'v': f(m['v10'].values)}
+
+
 def station_model(dsf, dsc):
     """Sample the model at each station, preferring the fine grid."""
     out = {}
@@ -538,6 +561,7 @@ def build():
     meta['sta_info'] = {k: {'lon': v['lon'], 'lat': v['lat']}
                         for k, v in STATIONS.items()}
     meta['sta_label'] = {k: STATION_LABELS.get(k, k) for k in STATIONS}
+    meta['wind'] = load_wind(times)
 
     # Open on a lively instant rather than on t=0, which is the flat initial
     # condition: currents are still zero there and the lagoon is level, so the
@@ -731,6 +755,20 @@ body.light .pnav a.on{background:#0b7c8c;color:#fff}
 .playbig:hover{filter:brightness(1.1)}
 body.light .playbig{background:#0b7c8c!important;color:#fff!important}
 @media (max-width:760px){.pnav{top:8px;right:8px;gap:4px}.pnav a{padding:7px 9px;font-size:11.5px}}
+#wind-box{position:absolute;top:52px;right:10px;z-index:1000;display:flex;align-items:center;gap:8px;
+  padding:6px 10px 6px 6px;border-radius:8px;background:rgba(13,17,23,.86);border:1px solid #30363d;
+  color:#e6edf3;font:12px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);pointer-events:none}
+#wind-box svg{width:52px;height:52px;flex:none}
+#wind-box .wv{font-weight:700;font-size:14px}
+#wind-box .wl{color:#8b949e;font-size:11px}
+#wind-box .ring{fill:none;stroke:#30363d}
+#wind-box .tick{fill:#8b949e;font-size:8px;text-anchor:middle}
+#wind-box .arr{fill:#f0b429;stroke:#f0b429}
+body.light #wind-box{background:rgba(255,255,255,.92);border-color:#c9d1d9;color:#16202c}
+body.light #wind-box .ring{stroke:#c9d1d9}
+body.light #wind-box .arr{fill:#b7791f;stroke:#b7791f}
+@media (max-width:760px){#wind-box{top:46px;right:8px}#wind-box svg{width:42px;height:42px}}
 /* /portal-nav */
 </style>
 
@@ -772,6 +810,14 @@ body.light .playbig{background:#0b7c8c!important;color:#fff!important}
         <div class="s3-m">v04AE &middot; uniform initial state, outside the Paper 1 ensemble</div>
         <div class="s3-r"><a href="sections/v04AE/particles.html">Particles</a><a href="sections/v04AE/index.html">Arrows</a></div>
       </div></div></nav><!-- /portal-nav -->
+      <div id="wind-box" style="display:none" title="Wind at the Altavilla Est station, 30 min mean">
+        <svg viewBox="-26 -26 52 52"><circle class="ring" r="22"/>
+          <text class="tick" y="-14.5">N</text>
+          <g id="wind-arr"><line x1="0" y1="0" x2="0" y2="0" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M0,0 l-5,-1 l5,8 l5,-8 z"/></g></svg>
+        <div><div class="wl">Wind, Altavilla Est</div><div class="wv" id="wind-v">-</div>
+          <div class="wl" id="wind-d">-</div></div>
+      </div>
       <div id="vel-readout" style="display:none"></div>
       <div id="sta-box">
         <div class="top"><span class="ttl">Water level</span>
@@ -1389,6 +1435,7 @@ function initMap(land){
   sl.max=TIMES.length-1;
   sl.value=currentT;
   document.getElementById('tlabel').textContent=TIMES[currentT];
+  updateWind(currentT);
   document.getElementById('src-badge').textContent=META.source+' - '+META.source_desc;
   document.getElementById('res-badge').textContent='Coarse view - zoom in for lagoon detail';
   document.getElementById('foot-note').textContent=
@@ -1527,6 +1574,31 @@ function seek(v){
   document.getElementById('tlabel').textContent=TIMES[currentT]||'-';
   if(LAYERS)for(const k in LAYERS)LAYERS[k].render&&LAYERS[k].render(currentT);
   if(staBuilt)updateSta(currentT);
+  updateWind(currentT);
+}
+/* wind arrow: points where the wind blows, length by speed up to 12 m/s */
+const WIND_DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+function updateWind(t){
+  const W=META&&META.wind, box=document.getElementById('wind-box');
+  if(!W){box.style.display='none';return;}
+  box.style.display='flex';
+  const u=W.u[t], v=W.v[t], g=document.getElementById('wind-arr');
+  if(u==null||v==null){g.style.display='none';
+    document.getElementById('wind-v').textContent='no record';
+    document.getElementById('wind-d').textContent='';return;}
+  g.style.display='';
+  const s=Math.hypot(u,v);
+  const len=4+14*Math.min(s,12)/12;            // tip at 4-18 px from the centre
+  const ang=Math.atan2(u,v)*180/Math.PI;       // compass bearing toward which it blows
+  const from=(ang+180+360)%360;
+  g.setAttribute('transform',`rotate(${ang+180})`);
+  // drawn pointing down (+y) in the rotated frame: shaft from the tail, head at the tip
+  g.querySelector('line').setAttribute('y1',(-len).toFixed(1));
+  g.querySelector('line').setAttribute('y2',(len-7).toFixed(1));
+  g.querySelector('path').setAttribute('d',`M0,${len.toFixed(1)} l-5,-8 l10,0 z`);
+  g.setAttribute('class','arr');
+  document.getElementById('wind-v').textContent=s.toFixed(1)+' m/s';
+  document.getElementById('wind-d').textContent='from '+WIND_DIRS[Math.round(from/22.5)%16]+' ('+Math.round(from)+'°)';
 }
 function togglePlay(){
   playing=!playing;

@@ -35,6 +35,9 @@ function makeEl(id) {
     }),
     contains: () => false, dataset: {},
     toDataURL: () => 'data:image/png;base64,AA==',
+    attrs: {},          // read back by the wind arrow assertions
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    querySelector(sel) { return getEl(id + ' ' + sel); },
   };
 }
 const getEl = id => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); };
@@ -255,6 +258,13 @@ setTimeout(() => {
     const el = getEl('vel-readout');
     if (el.style.display === 'none') throw new Error('hidden offshore');
     if (!/270 m/.test(el.innerHTML)) throw new Error('not sampling the coarse grid: ' + el.innerHTML);
+  });
+  drive('wind arrow', () => {
+    sandbox.seek(5);
+    if (getEl('wind-box').style.display !== 'flex') throw new Error('wind box hidden');
+    if (!/^\d+\.\d m\/s$/.test(getEl('wind-v').textContent)) throw new Error('speed: ' + getEl('wind-v').textContent);
+    if (!/^from [NESW]{1,3} \(\d+°\)$/.test(getEl('wind-d').textContent)) throw new Error('direction: ' + getEl('wind-d').textContent);
+    if (!/^rotate\(-?[\d.]+\)$/.test(getEl('wind-arr').attrs.transform || '')) throw new Error('arrow not rotated');
   });
   drive('readout off-domain', () => {
     sandbox.updateReadout({ latlng: { lat: 40.0, lng: 10.0 } });
