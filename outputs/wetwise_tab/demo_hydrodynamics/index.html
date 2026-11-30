@@ -357,23 +357,38 @@ class FieldLayer{
     this.setRange(r);
     return r;
   }
-  render(t){
+  /* a in [0,1) blends frame t with the next one, for the sub-frames drawn
+     between two outputs while the animation plays; a cell dry in one of the
+     two frames takes the nearer frame. */
+  render(t,a=0){
     if(!this.on)return;
     this._ensure(); this._sync();
-    const [vmin,vmax,off]=this.effRange(t);
+    const t1=Math.min(t+1,TIMES.length-1);
+    if(t1===t)a=0;
+    let [vmin,vmax,off]=this.effRange(t);
+    if(a>0){
+      const [v0,v1,o1]=this.effRange(t1);
+      vmin+=a*(v0-vmin); vmax+=a*(v1-vmax); off+=a*(o1-off);
+    }
     const cf=ramp(this.stops(),vmin,vmax,this.fadeLow&&this.mode==='view');
     for(const grid of ['coarse','fine']){
       const gd=G[grid]&&G[grid][this.key];
       if(!gd||!this.ov[grid])continue;
       if(grid==='fine'&&activeGrid!=='fine')continue;
-      const g=G[grid].meta, nx=g.nx, ny=g.ny, base=t*nx*ny;
+      const g=G[grid].meta, nx=g.nx, ny=g.ny, base=t*nx*ny, base1=t1*nx*ny;
       const cv=document.createElement('canvas');
       cv.width=nx; cv.height=ny;
       const ctx=cv.getContext('2d'), img=ctx.createImageData(nx,ny);
       for(let j=0;j<ny;j++){
-        const r=ny-1-j, ro=base+r*nx, jo=j*nx;
+        const r=ny-1-j, ro=base+r*nx, ro1=base1+r*nx, jo=j*nx;
         for(let i=0;i<nx;i++){
-          const q=gd.raw[ro+i], idx=(jo+i)*4;
+          let q=gd.raw[ro+i];
+          const idx=(jo+i)*4;
+          if(a>0){
+            const q1=gd.raw[ro1+i];
+            if(q===U16_NAN||q1===U16_NAN){if(a>=0.5)q=q1;}
+            else q+=a*(q1-q);
+          }
           if(q===U16_NAN){img.data[idx+3]=0;continue;}
           const c=cf(gd.offset+q*gd.scale-off);
           img.data[idx]=c[0];img.data[idx+1]=c[1];img.data[idx+2]=c[2];img.data[idx+3]=c[3];
@@ -405,6 +420,8 @@ const PART_AGE = [40, 90];          // lifetime of a particle in ticks
 const TRAIL_KEEP = 0.86;            // share of a trail kept from one tick to the next
 const STEP_MS = 320;                // ms per model output while playing
 let stepAt = 0;                     // time of the last step of the timeline
+const SUB_FRAMES = 4;               // drawings of the scalar fields per output while playing
+let subTimer = null;
 
 /* Velocity [u,v] in m/s at lon/lat, output t, fraction f towards output t+1,
    on the fine grid where it is the active view and covers the point, on the
@@ -1005,7 +1022,13 @@ function togglePlay(){
       document.getElementById('tslider').value=currentT;
       seek(currentT);
     },STEP_MS);
-  }else clearInterval(playTimer);
+    // sub-frames of the scalar fields between two outputs, blended in time
+    subTimer=setInterval(()=>{
+      const a=Math.min((performance.now()-stepAt)/STEP_MS,0.95);
+      if(a<0.15||!LAYERS)return;
+      for(const k in LAYERS)if(LAYERS[k] instanceof FieldLayer)LAYERS[k].render(currentT,a);
+    },STEP_MS/SUB_FRAMES);
+  }else{clearInterval(playTimer);clearInterval(subTimer);}
 }
 
 /* ---- menu of the vertical sections ------------------------------------- */

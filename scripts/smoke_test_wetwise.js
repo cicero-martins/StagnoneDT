@@ -230,6 +230,11 @@ setTimeout(() => {
     }
   });
   drive('play and pause', () => { sandbox.togglePlay(); runFrames(5); sandbox.togglePlay(); });
+  // sub-frames blended between two outputs, including the last frame (no next one)
+  drive('scalar sub-frames', () => {
+    vm.runInContext(`for (const k in LAYERS) if (LAYERS[k] instanceof FieldLayer && LAYERS[k].on) {
+      LAYERS[k].render(10, 0.5); LAYERS[k].render(TIMES.length - 1, 0.5); }`, sandbox);
+  });
   drive('moveend', () => mapInstance.fire('moveend'));
   drive('station tab', () => sandbox.selectSta('BocaSud'));
   drive('hide stations', () => sandbox.toggleSta());
