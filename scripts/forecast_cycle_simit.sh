@@ -3,10 +3,18 @@
 #   The run takes the configuration of WAV+VEG of the stratified ensemble
 #   (model/_veg_waves_ic3d, 8 partitions) with the forcing of the cycle,
 #   written by build_forecast_forcing.py and copied beforehand into
-#   $CYC/forcing. Two changes against that member:
+#   $CYC/forcing. Three changes against that member:
 #     autoTimestep = 5, under which the stratified cold start with the canopy
 #       runs, and kept in the restarted cycles so that every cycle shares it
 #       (its effect on the hindcast was 0.0007 in drifter skill);
+#     epsHu = 0.01, maxVelocity = 25 and maxVelocityDiff = 5, the values of
+#       the members without waves and of the winter renewal run, which carried
+#       rain over 68 days; with epsHu = 1e-4 the IFS rain on the land cells of
+#       Marettimo (bed at +10 m) drives films of ~0 m above 10 m/s and aborts
+#       the run. Against the cycle of 28 November 2026 without rain, the test
+#       with rain and these values leaves the mean water level of the stations
+#       within 1 mm and the wave height within 0.4 cm, except +3 cm at
+#       AltaVilaEst, the shallowest station;
 #     initialFields.ini carries only the [Parameter] blocks of the canopy when
 #       the cycle restarts, since an [Initial] block would overwrite the state
 #       of the restart; from a cold start it also carries the CMEMS profiles of
@@ -75,7 +83,10 @@ for m in "$D"/Stagnone_dxy01_15m*.mdu; do
     sed -i -E -e "s/^(startDateTime +=) *[0-9]+/\1 ${S8}000000/" \
               -e "s/^(stopDateTime +=) *[0-9]+/\1 ${E8}000000/" \
               -e "s/^(tStop +=) *[0-9.]+/\1 ${DUR}.0/" \
-              -e 's/^(autoTimestep +=) *[0-9]+/\1 5/' "$m"
+              -e 's/^(autoTimestep +=) *[0-9]+/\1 5/' \
+              -e 's/^(epsHu +=) *[0-9.eE+-]+/\1 0.01/' \
+              -e 's/^(maxVelocity +=) *[0-9.]+/\1 25.0/' \
+              -e 's/^(maxVelocityDiff +=) *[0-9.]+/\1 5.0/' "$m"
     grep -qiE '^ *comInterval *=' "$m" || sed -i -E 's/^(mapInterval +=.*)$/\1\ncomInterval                       = 3600.0/' "$m"
     p=$(basename "$m" .mdu | sed -n 's/.*_\(00[0-9][0-9]\)$/\1/p')
     if [[ $PREV == cold ]]; then

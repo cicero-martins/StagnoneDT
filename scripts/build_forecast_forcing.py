@@ -18,12 +18,13 @@ renaming in its two .ext files.
               ifs_mer               rainfall_rate, the ERA5 mean evaporation
                                     of the same calendar month in the last
                                     year available, since the open data carry
-                                    no evaporation; the IFS precipitation is
-                                    added only with RAIN = True, because rain
-                                    on the land cells of the mesh (bed at
-                                    +10 m, Marettimo included) drives thin
-                                    films above 10 m/s and aborts the run, as
-                                    in the cycle of 28 November 2026;
+                                    no evaporation, plus the IFS
+                                    precipitation with RAIN = True; rain on
+                                    the land cells of the mesh (bed at +10 m,
+                                    Marettimo included) requires the epsHu of
+                                    0.01 m set by forecast_cycle_simit.sh,
+                                    since with 1e-4 m the thin films exceed
+                                    10 m/s and abort the run;
               ifs_chnk              ERA5 mean Charnock of that month, for the
                                     same reason;
   bc, nudge, ic, laterals
@@ -68,7 +69,7 @@ MET_LAT = (37.25, 38.5)
 # data.ecmwf.int first, which has the run of the day earliest and answers 404 at
 # once beyond its three days, then the mirrors that keep the archive
 IFS_SOURCES = ('ecmwf', 'azure', 'google')
-RAIN = False   # IFS precipitation in rainfall_rate; see the module docstring
+RAIN = True    # IFS precipitation in rainfall_rate; see the module docstring
 PHY = (('zos', 'cmems_mod_med_phy-ssh_anfc_4.2km_PT15M-i'),
        ('uo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
        ('vo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
