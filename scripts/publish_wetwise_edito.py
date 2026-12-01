@@ -5,11 +5,13 @@ and nothing else -- no Streamlit, no server.  This uploads index.html and the
 data/ payload under a prefix and makes that prefix anonymously readable, which
 is what turns it into a shareable link.
 
-Credentials come from .env (gitignored).  EDITO issues OIDC session tokens that
-expire in about a day; the token only gates *uploading*, so an already published
-portal keeps working after it lapses.  Refresh the three AWS_* values from the
-EDITO Datalab UI when the upload starts failing with "Access Key Id ... does not
-exist".
+Credentials come from .env (gitignored), in either of two forms.  The access
+keys created under User > Access Keys of the MinIO console
+(https://minio-console.dive.edito.eu, login with SSO) carry no session token
+and do not expire, which suits the daily unattended publication.  The
+temporary credentials of the Datalab (account > storage) add AWS_SESSION_TOKEN
+and expire in about a day; they only gate *uploading*, so an already published
+portal keeps working after they lapse.
 
     python scripts/publish_wetwise_edito.py
     python scripts/publish_wetwise_edito.py --html-only   # after a front-end tweak
@@ -52,8 +54,10 @@ def load_env():
             continue
         k, v = line.split('=', 1)
         env[k.strip()] = v.strip().strip('"').strip("'")
+    # A session token comes with the temporary credentials of the Datalab; the
+    # access keys created in the MinIO console have none and do not expire.
     missing = [k for k in ('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
-                           'AWS_SESSION_TOKEN', 'AWS_S3_ENDPOINT')
+                           'AWS_S3_ENDPOINT')
                if not env.get(k)]
     if missing:
         sys.exit('missing in .env: ' + ', '.join(missing))
@@ -74,9 +78,10 @@ def token_expiry(tok):
 def mc_env(env):
     host = env['AWS_S3_ENDPOINT'].split('://', 1)[-1]
     out = dict(os.environ)
-    out['MC_HOST_' + ALIAS] = 'https://{}:{}:{}@{}'.format(
-        env['AWS_ACCESS_KEY_ID'], env['AWS_SECRET_ACCESS_KEY'],
-        env['AWS_SESSION_TOKEN'], host)
+    keys = [env['AWS_ACCESS_KEY_ID'], env['AWS_SECRET_ACCESS_KEY']]
+    if env.get('AWS_SESSION_TOKEN'):
+        keys.append(env['AWS_SESSION_TOKEN'])
+    out['MC_HOST_' + ALIAS] = 'https://{}@{}'.format(':'.join(keys), host)
     return out
 
 
@@ -112,7 +117,7 @@ def main():
         sys.exit(f'no portal at {PORTAL} -- run the build first')
 
     env = load_env()
-    exp = token_expiry(env['AWS_SESSION_TOKEN'])
+    exp = token_expiry(env.get('AWS_SESSION_TOKEN', ''))
     if exp:
         left = (exp - time.time()) / 3600
         if left <= 0:
