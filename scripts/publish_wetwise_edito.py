@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTAL = ROOT / 'outputs' / 'wetwise_tab' / 'demo_hydrodynamics'
@@ -162,6 +163,29 @@ def main():
 
     url = '{}/{}/{}{}/index.html'.format(
         env['AWS_S3_ENDPOINT'].rstrip('/'), BUCKET, PREFIX, sub)
+    # mc mirror --quiet exits 0 when the keys lack write permission, so the
+    # page and the newest small data files are read back from the public URL
+    # and compared with the local copies.
+    files = [PORTAL / 'index.html']
+    if not args.html_only:
+        files += sorted((p for p in (PORTAL / 'data').rglob('*')
+                         if p.is_file() and p.stat().st_size < 2_000_000),
+                        key=lambda p: p.stat().st_mtime)[-3:]
+    stale = []
+    for p in files:
+        rel = p.relative_to(PORTAL).as_posix()
+        try:
+            with urllib.request.urlopen(f'{url.rsplit("/", 1)[0]}/{rel}?v={int(time.time())}',
+                                        timeout=60) as r:
+                same = r.read() == p.read_bytes()
+        except OSError:
+            same = False
+        if not same:
+            stale.append(rel)
+    if stale:
+        sys.exit('published copy differs from the local one for ' + ', '.join(stale)
+                 + '; the upload did not take effect (check the write permission of the keys)')
+    print(f'{len(files)} files read back and identical')
     print('\npublic URL:\n  ' + url)
 
 
