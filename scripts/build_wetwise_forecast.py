@@ -10,7 +10,8 @@ Against the hindcast page (both drop the first day of the run, SKIP_FRAMES):
   the frames before D 00:00 come from the analysis forcing of the cycle and
     are labelled as analysis, the others as forecast, and the page opens at
     the frame nearest to the build time;
-  the wind and rain panel shows the IFS forcing of the cycle, interpolated
+  the wind and rain panel shows the meteo forcing of the cycle (ICON-2I,
+    with IFS on the days whose ICON-2I run was missing), interpolated
     bilinearly at the centre of the lagoon and linearly in time to the frames,
     as the model reads it; the rain is the rainfall_rate of the forcing less
     the ERA5 monthly mean evaporation it carries, so it is zero when the
@@ -67,20 +68,21 @@ def fetch(cycle):
     return dst
 
 
-def ifs_at_lagoon(forcing, name):
-    p = sorted(forcing.glob(f'ifs_{name}_*.nc'))
+def met_at_lagoon(forcing, name):
+    # met_* since ICON-2I was introduced, ifs_* in the cycles built before
+    p = sorted(forcing.glob(f'met_{name}_*.nc')) or sorted(forcing.glob(f'ifs_{name}_*.nc'))
     if len(p) != 1:
-        sys.exit(f'expected one ifs_{name} file in {forcing}, found {len(p)}')
+        sys.exit(f'expected one met_{name} or ifs_{name} file in {forcing}, found {len(p)}')
     ds = xr.open_dataset(p[0])
     return ds[name].interp(longitude=LAGOON[0], latitude=LAGOON[1]).to_series(), ds.attrs
 
 
 def met_loader(forcing):
-    """Wind and rain of the IFS forcing at the lagoon, at the frames of the page."""
+    """Wind and rain of the meteo forcing at the lagoon, at the frames of the page."""
     def load(times):
-        u, _ = ifs_at_lagoon(forcing, 'u10n')
-        v, _ = ifs_at_lagoon(forcing, 'v10n')
-        mer, attrs = ifs_at_lagoon(forcing, 'mer')
+        u, _ = met_at_lagoon(forcing, 'u10n')
+        v, _ = met_at_lagoon(forcing, 'v10n')
+        mer, attrs = met_at_lagoon(forcing, 'mer')
         # evaporation added by build_forecast_forcing.py, by calendar month
         evap = pd.Series(np.nan, index=mer.index)
         for y, m in sorted({(t.year, t.month) for t in mer.index}):
@@ -96,6 +98,14 @@ def met_loader(forcing):
             return [None if not np.isfinite(a) else round(float(a), 2) for a in x]
         return {'u': at(u), 'v': at(v), 'rain': at(tp)}
     return load
+
+
+def met_model(forcing):
+    """Name of the meteo model of the forcing, as the attribute met_model gives it."""
+    _, attrs = met_at_lagoon(forcing, 'u10n')
+    return {'ICON-2I': 'ICON-2I (ItaliaMeteo)', 'IFS': 'ECMWF IFS',
+            'ICON-2I and IFS': 'ICON-2I (ItaliaMeteo) and ECMWF IFS'}.get(
+        attrs.get('met_model', 'IFS'), attrs.get('met_model'))
 
 
 def main():
@@ -117,14 +127,15 @@ def main():
     bw.TRACER_CACHE = {'coarse': OUT / 'none', 'fine': OUT / 'none'}
     bw.PAGE_KIND = 'forecast'
     bw.SRC_LABEL = 'Forecast'
+    model = met_model(forcing)
     bw.SRC_DESC = (f'cycle of {d:%d %b %Y}, WAV+VEG forced by CMEMS analysis-forecast '
-                   f'and ECMWF IFS; analysis before {d:%d %b} 00:00 UTC')
+                   f'and {model}; analysis before {d:%d %b} 00:00 UTC')
     bw.START_AVOID = None
     bw.START_AT = min(pd.Timestamp.utcnow().tz_localize(None).floor('30min'),
                       d + pd.Timedelta('2D'))
     bw.FC_START = f'{d:%Y-%m-%d} 00:00'
-    bw.MET_LABEL = 'Wind and rain, IFS'
-    bw.MET_TITLE = ('ECMWF IFS forcing of the cycle at the centre of the lagoon '
+    bw.MET_LABEL = f'Wind and rain, {model}'
+    bw.MET_TITLE = (f'{model} forcing of the cycle at the centre of the lagoon '
                     f'({LAGOON[0]} E, {LAGOON[1]} N)')
     bw.load_station_obs = lambda times: {k: None for k in bw.STATIONS}
     bw.load_wind = met_loader(forcing)

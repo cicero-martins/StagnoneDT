@@ -58,11 +58,14 @@ rm -rf "$D"; mkdir -p "$D/wave" "$D/diag" "$D/restart_input"
     ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name '*.bnd' -exec cp -p {} "$D/wave/" \;)
 find "$CYC/forcing" -maxdepth 1 -type f ! -name TAG -exec cp -p {} "$D/" \;
 cp -p "$CYC"/forcing/wave/*.bnd "$D/wave/"
-sed -i -e "s/wind_blendedAE_u10n_$OLD\.nc/ifs_u10n_$TAG.nc/" \
-       -e "s/wind_blendedAE_v10n_$OLD\.nc/ifs_v10n_$TAG.nc/" \
-       -e "s/era5_msl_${OLD}_ERA5\.nc/ifs_msl_$TAG.nc/" \
-       -e "s/era5_chnk_${OLD}_ERA5\.nc/ifs_chnk_$TAG.nc/" \
-       -e "s/era5_mer_${OLD}_ERA5\.nc/ifs_mer_$TAG.nc/" \
+# meteo files of build_forecast_forcing.py: met_* (ICON-2I with IFS fallback),
+# ifs_* in the cycles built before ICON-2I was introduced
+MET=met; [[ -s "$CYC/forcing/met_u10n_$TAG.nc" ]] || MET=ifs
+sed -i -e "s/wind_blendedAE_u10n_$OLD\.nc/${MET}_u10n_$TAG.nc/" \
+       -e "s/wind_blendedAE_v10n_$OLD\.nc/${MET}_v10n_$TAG.nc/" \
+       -e "s/era5_msl_${OLD}_ERA5\.nc/${MET}_msl_$TAG.nc/" \
+       -e "s/era5_chnk_${OLD}_ERA5\.nc/${MET}_chnk_$TAG.nc/" \
+       -e "s/era5_mer_${OLD}_ERA5\.nc/${MET}_mer_$TAG.nc/" \
        -e "s/nudge_salinity_temperature_2025-07-01_00-00-00\.nc/nudge_salinity_temperature_${F0}_00-00-00.nc/" \
        "$D"/Stagnone_dxy01_15m_new.ext "$D"/Stagnone_dxy01_15m_old.ext
 grep -q "$OLD\|2025-07-01" "$D"/Stagnone_dxy01_15m_new.ext "$D"/Stagnone_dxy01_15m_old.ext \
