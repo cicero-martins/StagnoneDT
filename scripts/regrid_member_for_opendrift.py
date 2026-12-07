@@ -19,8 +19,11 @@ whether that matters. The temporal analogue was tested in May 2026 and did not
 (see memory v04r_outcome_mapinterval_not_bottleneck); the spatial one had not
 been.
 
-The wind fields are identical across the v04AE family, so the AE-only blend is
-always read from dflowfm_v04AE.
+The wind written next to the current, which OpenDrift turns into windage, is
+the wind that forced the member, read from the windx and windy blocks of its
+Stagnone_dxy01_15m_new.ext. Where those files are absent from the member
+directory, as in local copies of the output, the AE-only blend of dflowfm_v04AE
+is read, that being the forcing of the whole v04AE family.
 
 Surface layer is the LAST sigma layer. Verified physically rather than assumed:
 mean speed rises monotonically from index 0 to index 9, which is bed friction
@@ -78,6 +81,27 @@ def build_grid(dx, dy):
     lats = np.arange(LAT_MIN, LAT_MAX + dy / 2, dy)
     LON, LAT = np.meshgrid(lons, lats)
     return lons, lats, LON, LAT, np.column_stack([LON.ravel(), LAT.ravel()])
+
+
+def forcing_wind(member):
+    """(path, variable) of the windx and windy forcing of a member."""
+    ext = member / 'Stagnone_dxy01_15m_new.ext'
+    found = {}
+    if ext.exists():
+        for block in ext.read_text(encoding='utf-8', errors='ignore').split('[')[1:]:
+            kv = {}
+            for line in block.splitlines()[1:]:
+                line = line.split('#', 1)[0]
+                if '=' in line:
+                    k, v = line.split('=', 1)
+                    kv[k.strip().lower()] = v.strip()
+            q = kv.get('quantity')
+            if q in ('windx', 'windy') and 'forcingfile' in kv:
+                found[q] = (member / kv['forcingfile'], kv['forcingvariablename'])
+    if len(found) == 2 and all(f.exists() for f, _ in found.values()):
+        return found['windx'], found['windy']
+    return ((WIND_DIR / 'wind_blendedAE_u10n_20250701to20250710.nc', 'u10n'),
+            (WIND_DIR / 'wind_blendedAE_v10n_20250701to20250710.nc', 'v10n'))
 
 
 def slab_weights(ds, slab):
@@ -159,12 +183,13 @@ def main(model_dir, tag, dx=DX, dy=None, slab=None):
         if (it + 1) % 40 == 0 or it == n - 1:
             print(f'  [{it+1}/{n}] {times[it]}')
 
-    wu = xr.open_dataset(WIND_DIR / 'wind_blendedAE_u10n_20250701to20250710.nc')
-    wv = xr.open_dataset(WIND_DIR / 'wind_blendedAE_v10n_20250701to20250710.nc')
-    u10 = wu['u10n'].interp(time=times, latitude=lats,
-                            longitude=lons).values.astype(np.float32)
-    v10 = wv['v10n'].interp(time=times, latitude=lats,
-                            longitude=lons).values.astype(np.float32)
+    (fu, nu), (fv, nv) = forcing_wind(MODEL / model_dir)
+    print(f'  wind: {fu} ({nu}), {fv.name} ({nv})')
+    wu, wv = xr.open_dataset(fu), xr.open_dataset(fv)
+    u10 = wu[nu].interp(time=times, latitude=lats,
+                        longitude=lons).values.astype(np.float32)
+    v10 = wv[nv].interp(time=times, latitude=lats,
+                        longitude=lons).values.astype(np.float32)
     wu.close()
     wv.close()
 
@@ -183,7 +208,7 @@ def main(model_dir, tag, dx=DX, dy=None, slab=None):
         attrs={'Conventions': 'CF-1.8',
                'source': f'Regridded from {model_dir}, '
                          + (f'mean over the upper {slab:g} m' if slab else 'surface sigma layer')
-                         + ', plus AE blended wind',
+                         + f', plus the wind of {fu.name}',
                'grid_resolution_deg': dx,
                'slab_m': slab if slab else 0.0})
     ds_out['time'].attrs.update({'standard_name': 'time'})
