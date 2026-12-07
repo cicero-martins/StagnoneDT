@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.request
 
+import netCDF4
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -96,7 +97,8 @@ def main():
     for name, a, lname in (('u10', u, 'eastward'), ('v10', v, 'northward')):
         ds = xr.Dataset(
             {name: (('time', 'latitude', 'longitude'), a,
-                    {'units': 'm s-1', 'long_name': f'10 metre {lname} wind component'})},
+                    {'units': 'm s-1', 'standard_name': f'{lname}_wind',
+                     'long_name': f'10 metre {lname} wind component'})},
             coords={'time': times,
                     'latitude': ('latitude', LAT, {'units': 'degrees_north',
                                                    'standard_name': 'latitude'}),
@@ -104,8 +106,13 @@ def main():
                                                      'standard_name': 'longitude'})},
             attrs={'Conventions': 'CF-1.8', 'source': src})
         p = OUT / f'wind_icon2i_{name}_{T0:%Y%m%d}to{T1:%Y%m%d}.nc'
+        # integer hours and a unit with the time of day, as in the ERA5 and
+        # blended files that the EC module of FM reads
         ds.to_netcdf(p, encoding={'time': {'units': 'hours since 2025-07-01 00:00:00',
-                                           'dtype': 'float64'}})
+                                           'dtype': 'int64', '_FillValue': None}})
+        # xarray drops the time of day from the unit on writing
+        with netCDF4.Dataset(p, 'a') as nc:
+            nc['time'].units = 'hours since 2025-07-01 00:00:00'
         print(f'{p.name}: {ds[name].shape}')
 
 
