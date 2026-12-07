@@ -10,27 +10,41 @@ renaming in its two .ext files.
   waves     VHM0, VTPK, VMDR hourly of the analysis-forecast, written as the
             TPAR files of the nine SWAN boundary segments, at the sample points
             of build_swan_bnd_jul13jul20.py;
-  ifs       ECMWF IFS 0.25 degree open data, the 00 UTC run of each past day
-            (steps 0-21 h) and the 00 UTC run of D for D onwards, every 3 h:
-              ifs_u10n / ifs_v10n   10 m wind (the anemometer blend of the
+  met       hourly meteo forcing on the grid of ICON-2I (0.025 deg in longitude,
+            0.02 deg in latitude), from the 00 UTC run of each past day (steps
+            0-23 h) and the 00 UTC run of D for D onwards (to +72 h):
+              met_u10n / met_v10n   10 m wind (the anemometer blend of the
                                     hindcasts is not available in real time);
-              ifs_msl               mean sea level pressure;
-              ifs_mer               rainfall_rate, the ERA5 mean evaporation
+              met_msl               mean sea level pressure;
+              met_mer               rainfall_rate, the ERA5 mean evaporation
                                     of the same calendar month in the last
-                                    year available, since the open data carry
-                                    no evaporation, plus the IFS
+                                    year available, since neither model
+                                    distributes evaporation, plus the model
                                     precipitation with RAIN = True; rain on
                                     the land cells of the mesh (bed at +10 m,
                                     Marettimo included) requires the epsHu of
                                     0.01 m set by forecast_cycle_simit.sh,
                                     since with 1e-4 m the thin films exceed
                                     10 m/s and abort the run;
-              ifs_chnk              ERA5 mean Charnock of that month, for the
-                                    same reason;
+              met_chnk              ERA5 mean Charnock of that month, for the
+                                    same reason.
+            ICON-2I, the 2.2 km configuration of ICON run by ItaliaMeteo, is
+            read from the open data of MeteoHub (CC BY 4.0). Against the
+            stations of the lagoon in July 2025 its 10 m wind has a speed bias
+            of -0.2 m/s and a vector correlation of 0.93, against -1.0 m/s and
+            0.86 for ERA5 (compare_wind_icon_era5_jul2025.py). MeteoHub keeps
+            about three days of runs, so each run is cropped to the meteo box
+            and kept in data/forecast/icon2i_cache, from which later cycles
+            take their past days. A day whose run is in neither place, and a
+            run not yet complete, falls back to the ECMWF IFS 0.25 degree open
+            data, interpolated to the hours and to the grid of ICON-2I; the
+            attribute met_model of the files names the model of each day.
+  ifs       the same files from IFS alone (the 00 UTC run of each past day,
+            steps 0-21 h, and that of D onwards, every 3 h), on its own grid.
   bc, nudge, ic, laterals
             as build_forcing_renewal.py, on the window of the cycle.
 
-data.ecmwf.int keeps three days of runs only, so older days come from the
+data.ecmwf.int keeps three days of IFS runs only, so older days come from the
 Azure or Google mirror of the open data, which keep an archive.
 
 Usage:
@@ -47,6 +61,9 @@ except ImportError:
 import argparse
 import os
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -69,7 +86,12 @@ MET_LAT = (37.25, 38.5)
 # data.ecmwf.int first, which has the run of the day earliest and answers 404 at
 # once beyond its three days, then the mirrors that keep the archive
 IFS_SOURCES = ('ecmwf', 'azure', 'google')
-RAIN = True    # IFS precipitation in rainfall_rate; see the module docstring
+RAIN = True    # model precipitation in rainfall_rate; see the module docstring
+ICON_URL = 'https://meteohub.agenziaitaliameteo.it/nwp/ICON-2I_SURFACE_PRESSURE_LEVELS'
+ICON_VARS = (('U_10M', 'heightAboveGround-10', 'u10'), ('V_10M', 'heightAboveGround-10', 'v10'),
+             ('PMSL', 'meanSea-0', 'msl'), ('TOT_PREC', 'surface-0', 'tp'))
+ICON_STEPS = 73    # hourly to +72 h
+ICON_CACHE = ROOT / 'data' / 'forecast' / 'icon2i_cache'
 PHY = (('zos', 'cmems_mod_med_phy-ssh_anfc_4.2km_PT15M-i'),
        ('uo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
        ('vo', 'cmems_mod_med_phy-cur_anfc_4.2km_P1D-m'),
@@ -199,6 +221,91 @@ def ifs_series(cycle, f0, f1, raw):
     return ds
 
 
+def icon_run(date):
+    """The 00 UTC ICON-2I run of `date` over the meteo box, hourly to +72 h, or None.
+
+    None when the run is neither in the cache nor complete on MeteoHub. The
+    fields are u10, v10, msl (Pa) and tp, precipitation accumulated from the
+    start of the run (kg m-2).
+    """
+    f = ICON_CACHE / f'icon2i_{date:%Y%m%d}00.nc'
+    if not f.exists():
+        run = f'{date:%Y%m%d}00'
+        parts = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            for var, level, name in ICON_VARS:
+                g = Path(tmp) / f'{var}.grib'
+                url = f'{ICON_URL}/{run}/{var}/ICON_2I_SURFACE_PRESSURE_LEVELS_{run}_{level}.grib'
+                try:
+                    urllib.request.urlretrieve(url, g)
+                except (urllib.error.URLError, OSError) as e:
+                    print(f'ICON-2I {run} {var}: {str(e)[:120]}', flush=True)
+                    return None
+                d = xr.open_dataset(g, engine='cfgrib', backend_kwargs={'indexpath': ''})
+                a = d[list(d.data_vars)[0]].sel(latitude=slice(*MET_LAT), longitude=slice(*MET_LON))
+                a = a.assign_coords(time=('step', pd.to_datetime(d.valid_time.values))).swap_dims({'step': 'time'})
+                parts[name] = a.drop_vars([c for c in a.coords
+                                           if c not in ('time', 'latitude', 'longitude')]).load()
+                d.close()
+        ds = xr.Dataset(parts)
+        if ds.sizes['time'] != ICON_STEPS or not all(np.isfinite(ds[v]).all() for v in ds):
+            print(f'ICON-2I {run}: incomplete ({ds.sizes["time"]} of {ICON_STEPS} steps)', flush=True)
+            return None
+        ICON_CACHE.mkdir(parents=True, exist_ok=True)
+        part = f.with_suffix('.part')
+        ds.attrs = {'source': f'ICON-2I run {run}, ItaliaMeteo open data on MeteoHub (CC BY 4.0)'}
+        ds.to_netcdf(part, encoding={v: {'zlib': True, 'complevel': 4} for v in ds})
+        part.replace(f)
+    with xr.open_dataset(f) as ds:
+        return ds.load()
+
+
+def met_series(cycle, f0, f1, raw, icon=True):
+    """Hourly u10, v10, msl and tp_rate (mm/day) from f0 to f1, and the model of each day.
+
+    Each past day takes the first 24 h of its own 00 UTC run and the day of the
+    cycle onwards the run of the cycle, from ICON-2I where the run is at hand,
+    from IFS otherwise. With icon=False the series is the 3-hourly IFS on its
+    own grid, as built before ICON-2I was introduced.
+    """
+    if not icon:
+        ds = ifs_series(cycle, f0, f1, raw)
+        days = list(pd.date_range(f0, cycle, freq='D'))
+        return ds, {d: 'IFS' for d in days}
+    hours = pd.date_range(f0, f1, freq='1h')
+    days = list(pd.date_range(f0, cycle, freq='D'))
+    segs, model = {}, {}
+    for day in days:
+        end = f1 if day == cycle else day + pd.Timedelta('23h')
+        d = icon_run(day)
+        if d is None or pd.Timestamp(d.time.values[-1]) < end:
+            continue
+        # tp accumulates from the start of the run: rate over each hour,
+        # assigned to its start, in mm/day; the last hour repeats the one before
+        r = d['tp'].diff('time', label='lower') * 24.0
+        x = d[['u10', 'v10', 'msl']].sel(time=slice(day, end))
+        x['tp_rate'] = r.clip(min=0).reindex(time=x.time).ffill('time')
+        segs[day], model[day] = x, 'ICON-2I'
+    missing = [d for d in days if d not in segs]
+    if missing:
+        print('IFS for ' + ', '.join(f'{d:%Y-%m-%d}' for d in missing), flush=True)
+        ifs3 = ifs_series(cycle, f0, f1, raw).sortby('latitude')
+        ref = next(iter(segs.values()), None)
+        lat = ref.latitude if ref is not None else ifs3.latitude
+        lon = ref.longitude if ref is not None else ifs3.longitude
+        h = ifs3[['u10', 'v10', 'msl']].interp(time=hours).interp(latitude=lat, longitude=lon)
+        h['tp_rate'] = (ifs3['tp_rate'].reindex(time=hours, method='ffill')
+                        .interp(latitude=lat, longitude=lon))
+        for day in missing:
+            end = f1 if day == cycle else day + pd.Timedelta('23h')
+            segs[day], model[day] = h.sel(time=slice(day, end)), 'IFS'
+    ds = xr.concat([segs[d] for d in days], 'time')
+    t = pd.to_datetime(ds.time.values)
+    if len(t) != len(hours) or (t != hours).any() or not all(np.isfinite(ds[v]).all() for v in ds):
+        sys.exit(f'meteo series {t[0]} to {t[-1]} does not cover {f0} to {f1} hourly')
+    return ds, model
+
+
 def era5_month_mean(var, month):
     """Time mean of an ERA5 field over the same calendar month, latest year available."""
     for year in range(month.year, month.year - 4, -1):
@@ -211,25 +318,35 @@ def era5_month_mean(var, month):
     sys.exit(f'no ERA5 {var} for month {month.month:02d}')
 
 
-def ifs(cycle, f0, f1, raw, out, tag):
-    ds = ifs_series(cycle, f0, f1, raw)
+def met(cycle, f0, f1, raw, out, tag, icon=True):
+    ds, model = met_series(cycle, f0, f1, raw, icon)
+    # latitude decreasing, as in the IFS and ERA5 files that the old-format .ext
+    # (rainfall_rate) has read, ICON-2I coming south to north
+    ds = ds.sortby('latitude', ascending=False)
     times = pd.to_datetime(ds.time.values)
     lat, lon = ds.latitude, ds.longitude
+    used_models = sorted(set(model.values()), key=['ICON-2I', 'IFS'].index)
+    met_model = ' and '.join(used_models)
 
     def write(name, arr, attrs, source):
         da = xr.DataArray(arr.astype('float32'), dims=('time', 'latitude', 'longitude'),
                           coords={'time': times, 'latitude': lat, 'longitude': lon}, attrs=attrs)
         x = xr.Dataset({name: da}, attrs={'Conventions': 'CF-1.8', 'source': source,
+                                          'met_model': met_model,
                                           'history': f'scripts/build_forecast_forcing.py cycle {cycle:%Y-%m-%d}'})
-        p = out / f'ifs_{name}_{tag}.nc'
+        p = out / f'met_{name}_{tag}.nc'
         x.to_netcdf(p, encoding={name: {'zlib': True, 'complevel': 4}})
         return p
 
-    src = f'ECMWF IFS open data 0.25 deg, 00 UTC runs, cycle {cycle:%Y-%m-%d}'
+    names = {'ICON-2I': 'ICON-2I of ItaliaMeteo, MeteoHub open data (CC BY 4.0)',
+             'IFS': 'ECMWF IFS open data 0.25 deg'}
+    src = (f'00 UTC runs, cycle {cycle:%Y-%m-%d}; ' + '; '.join(
+        f'{names[m]} for ' + ', '.join(f'{d:%d %b}' for d in model if model[d] == m)
+        for m in used_models))
     write('u10n', ds['u10'].values, {'standard_name': 'eastward_wind', 'units': 'm s-1',
-                                     'long_name': '10 m eastward wind, IFS'}, src)
+                                     'long_name': f'10 m eastward wind, {met_model}'}, src)
     write('v10n', ds['v10'].values, {'standard_name': 'northward_wind', 'units': 'm s-1',
-                                     'long_name': '10 m northward wind, IFS'}, src)
+                                     'long_name': f'10 m northward wind, {met_model}'}, src)
     write('msl', ds['msl'].values, {'standard_name': 'air_pressure_at_mean_sea_level',
                                     'long_name': 'Mean sea level pressure', 'units': 'Pa'}, src)
     # monthly ERA5 means for the fields the open data lack, by calendar month of each time
@@ -248,12 +365,12 @@ def ifs(cycle, f0, f1, raw, out, tag):
     mer = ds['tp_rate'].values + evap if RAIN else evap
     write('mer', mer, {'standard_name': 'rainfall_rate', 'long_name': 'rainfall_rate',
                        'units': 'mm day-1'},
-          (src + '; precipitation of IFS plus the' if RAIN else 'ERA5') +
+          (src + '; precipitation of the model plus the' if RAIN else 'ERA5') +
           f' mean evaporation of {", ".join(sorted(used))}')
     write('chnk', chnk, {'standard_name': 'unknown', 'long_name': 'Charnock', 'units': 'Numeric'},
           f'ERA5 mean Charnock of {", ".join(sorted(used))}')
     c = ds.sel(latitude=37.75, longitude=12.5, method='nearest')
-    print(f'IFS {times[0]} to {times[-1]}, {len(times)} times; near the lagoon wind '
+    print(f'{met_model} {times[0]} to {times[-1]}, {len(times)} times; near the lagoon wind '
           f'{float(np.hypot(c.u10, c.v10).mean()):.1f} m/s, precipitation '
           f'{float(c.tp_rate.mean()):.2f} mm/day, ERA5 evaporation {float(evap.mean()):.2f} mm/day',
           flush=True)
@@ -263,9 +380,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--start', required=True, help='start of the run')
     ap.add_argument('--stop', required=True, help='end of the run')
-    ap.add_argument('--cycle', required=True, help='date of the cycle (latest IFS run)')
+    ap.add_argument('--cycle', required=True, help='date of the cycle (latest model run)')
     ap.add_argument('--out', required=True)
-    ap.add_argument('--steps', nargs='*', default=['cmems', 'waves', 'ifs', 'bc', 'nudge', 'ic', 'laterals'])
+    ap.add_argument('--steps', nargs='*', default=['cmems', 'waves', 'met', 'bc', 'nudge', 'ic', 'laterals'])
     a = ap.parse_args()
     load_env()
     s, e, cycle = pd.Timestamp(a.start), pd.Timestamp(a.stop), pd.Timestamp(a.cycle)
@@ -285,8 +402,8 @@ def main():
             wav_nc = cmems(raw, f0, f1)
         elif step == 'waves':
             waves(wav_nc or raw / f'cmems_waves_{f0:%Y-%m-%d}_{f1:%Y-%m-%d}.nc', out / 'wave')
-        elif step == 'ifs':
-            ifs(cycle, f0, f1, raw, out, tag)
+        elif step in ('met', 'ifs'):
+            met(cycle, f0, f1, raw, out, tag, icon=step == 'met')
         else:
             getattr(fr, step)()
     (out / 'TAG').write_text(f'{tag}\n{f0:%Y-%m-%d}\n', encoding='utf-8')
