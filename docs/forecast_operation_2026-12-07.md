@@ -79,7 +79,7 @@ The Valletta harbour model of the MaltaDT project (3D D-Flow FM, 12 partitions) 
 
 | Cycle | Wall time (min) | Status |
 | --- | --- | --- |
-| 7 Dec | 38 | run finished, water level check failed |
+| 7 Dec | 38 | run finished, water level check failed at one coastal cell |
 | 6 Dec | 38 | ok |
 | 5 Dec | 36 | ok |
 | 4 Dec | 354 | ok |
@@ -87,7 +87,7 @@ The Valletta harbour model of the MaltaDT project (3D D-Flow FM, 12 partitions) 
 | 2 Dec | 521 | refined mesh v03f, time step fell to 0.8 s under north-westerly wind, stopped |
 | 1 Dec | 351 | ok |
 
-The tenfold reduction of wall time from 5 December follows the change to an automatic time step limited by horizontal outflow together with implicit upwind vertical advection of momentum, which a test against the previous setting found within 1.6 cm in water level and 5 to 7 cm/s in velocity at the stations. The check failure of 7 December comes from one cell at one output time (-2.77 m at 22:30 UTC on 7 December, 27 m depth, south-east of Malta), while all other wet cells stay within 0.23 m. The page was kept on the cycle of 6 December, and the cause is under diagnosis.
+The tenfold reduction of wall time from 5 December follows the change to an automatic time step limited by horizontal outflow together with implicit upwind vertical advection of momentum, which a test against the previous setting found within 1.6 cm in water level and 5 to 7 cm/s in velocity at the stations. The larger step left isolated water level departures of metres in a few coastal cells outside the harbours, at Qawra, Dwejra (Gozo) and Żonqor Point, in one or two of the 193 output times of the cycles of 5 to 7 December. The check of 7 December stopped the cycle on one of them (2.77 m off Żonqor Point), and the page was kept on the cycle of 6 December. The cells share nodes that differ by 30 to 90 m in bed level within 120 m, owing to a line of spurious sonar pixels down to -156 m in the MEPA survey grid at Qawra and to genuine cliff and rocky relief at the other two sites. Smaller time steps moved the departures between sites without removing them. A mesh variant (v03m), whose node bed levels are the median of the 10 m survey grid over the area of each node, ran 1 to 25 January 2026 with ICON-2I forcing with no output time beyond 0.5 m (largest departure 0.31 m) at the same cost, against 71 of 673 output times on the original mesh. Its adoption awaits a comparison with the original mesh at the harbour stations. Until then the daily cycle either returns to the default time step criterion, at about 5 h per cycle, or is restarted on v03m after a spin-up, since restart files do not carry over between meshes.
 
 ## Validation against the station records
 
