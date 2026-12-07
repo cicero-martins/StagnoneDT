@@ -10,7 +10,8 @@ Payload
     data/<grid>_<var>.u16          scalar fields, uint16 + scale/offset
     data/vel/<grid>_d<nn>.i16      velocity by calendar day, int16 mm/s
     data/land.geojson              land boundary, all four lagoon islands
-    index.html
+    hindcast.html                  the hindcast page
+    index.html                     redirect to forecast/index.html, the landing page
 
 Run
     python scripts/build_wetwise_hydrodynamics_demo.py
@@ -38,7 +39,10 @@ TRACER_DESC = ('canopy member started 1 July from stratified profiles, '
                'instantaneous unit patch at Birgi and at the Trapani saltpans')
 LDB = ROOT / 'data' / 'processed' / 'sicily_v05_manualEdited.ldb'
 INSITU = ROOT / 'data' / 'processed' / 'insitu_2025-26'
-HTML = OUT_DIR / 'index.html'
+# the hindcast page is hindcast.html, and index.html at the root of the portal
+# sends the visitor to the forecast page, which is the landing page
+HTML = OUT_DIR / 'hindcast.html'
+LANDING = 'forecast/index.html'
 
 # WAV+VEG of the stratified ensemble of Paper 1 runs 2-10 July, restarted from
 # the WAV member of the same start, so the source is that WAV member up to
@@ -1826,15 +1830,30 @@ loadAll().catch(e=>{
 
 def write_html():
     root = '../' if PAGE_KIND == 'forecast' else ''
-    nav = ''.join(f'<a class="on" href="index.html">{name}</a>' if kind == PAGE_KIND else
+    nav = ''.join(f'<a class="on" href="{HTML.name}">{name}</a>' if kind == PAGE_KIND else
                   f'<a href="{root}{href}">{name}</a>'
-                  for kind, name, href in (('hindcast', 'Hindcast', 'index.html'),
+                  for kind, name, href in (('hindcast', 'Hindcast', 'hindcast.html'),
                                            ('forecast', 'Forecast', 'forecast/index.html')))
     html = (PAGE.replace('__ZOOM_FINE__', str(ZOOM_FINE))
                 .replace('__NAV_PAGES__', nav)
                 .replace('__ROOT__', root))
     HTML.write_text(html, encoding='utf-8')
-    print(f'  index.html  {HTML.stat().st_size/1e3:.0f} kB')
+    print(f'  {HTML.name}  {HTML.stat().st_size/1e3:.0f} kB')
+    if PAGE_KIND == 'hindcast' and HTML.name != 'index.html':
+        (HTML.parent / 'index.html').write_text(REDIRECT.replace('__TO__', LANDING),
+                                                encoding='utf-8')
+        print(f'  index.html  redirect to {LANDING}')
+
+
+# landing page of the portal; query and hash are carried over to the target
+REDIRECT = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>WetWise portal</title>
+<meta http-equiv="refresh" content="0; url=__TO__">
+<script>location.replace('__TO__'+location.search+location.hash)</script>
+</head><body><p><a href="__TO__">WetWise forecast</a> &middot;
+<a href="hindcast.html">WetWise hindcast</a></p></body></html>
+"""
 
 
 if __name__ == '__main__':

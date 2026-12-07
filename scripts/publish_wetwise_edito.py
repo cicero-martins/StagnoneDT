@@ -114,7 +114,10 @@ def main():
         empty = [m for m, p in pages.items() if not p]
         if empty:
             sys.exit('no section pages for: ' + ', '.join(empty))
-    elif not (PORTAL / 'index.html').exists():
+    # the hindcast page is hindcast.html beside the index.html that redirects
+    # to the forecast page; the forecast page is index.html of forecast/
+    pages_html = ['index.html'] if args.forecast else ['hindcast.html', 'index.html']
+    if not args.sections and not all((PORTAL / n).exists() for n in pages_html):
         sys.exit(f'no portal at {PORTAL} -- run the build first')
 
     env = load_env()
@@ -144,9 +147,9 @@ def main():
                 print(f'  {base}/sections/{m}/{p.name}')
         return
 
-    print('uploading index.html ...')
-    run(['cp', NO_CACHE, str(PORTAL / 'index.html'), f'{page}/index.html'],
-        environ, check=True)
+    for n in pages_html:
+        print(f'uploading {n} ...')
+        run(['cp', NO_CACHE, str(PORTAL / n), f'{page}/{n}'], environ, check=True)
 
     if not args.html_only:
         size = sum(p.stat().st_size for p in (PORTAL / 'data').rglob('*')
@@ -166,7 +169,7 @@ def main():
     # mc mirror --quiet exits 0 when the keys lack write permission, so the
     # page and the newest small data files are read back from the public URL
     # and compared with the local copies.
-    files = [PORTAL / 'index.html']
+    files = [PORTAL / n for n in pages_html]
     if not args.html_only:
         files += sorted((p for p in (PORTAL / 'data').rglob('*')
                          if p.is_file() and p.stat().st_size < 2_000_000),
