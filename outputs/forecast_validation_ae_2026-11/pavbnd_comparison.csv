@@ -1,0 +1,13 @@
+set,component,series,n_days,rmse_cm,r,std_cm,std_gauge_cm,max_abs_err_cm
+analysis,full,pavBnd 101330,10.000,8.914,0.711,12.681,8.823,22.077
+analysis,full,pavBnd 0,10.000,3.906,0.898,8.380,8.823,11.761
+analysis,subtidal,pavBnd 101330,9.380,7.910,0.771,11.148,5.108,13.312
+analysis,subtidal,pavBnd 0,9.380,2.588,0.891,5.705,5.108,4.358
+analysis,residual,pavBnd 101330,9.380,3.987,0.820,5.079,6.898,11.772
+analysis,residual,pavBnd 0,9.380,2.817,0.916,5.796,6.898,8.367
+lead 1,full,pavBnd 101330,4.630,8.448,0.552,9.722,7.765,24.972
+lead 1,full,pavBnd 0,4.630,4.622,0.808,6.934,7.765,15.477
+lead 2,full,pavBnd 101330,4.000,6.290,0.617,6.619,7.619,17.303
+lead 2,full,pavBnd 0,4.000,3.672,0.898,5.335,7.619,9.720
+offshore vs Pantelleria,subtidal,pavBnd 101330,9.380,4.512,0.897,8.557,5.209,7.344
+offshore vs Pantelleria,subtidal,pavBnd 0,9.380,2.865,0.933,2.693,5.209,7.680
