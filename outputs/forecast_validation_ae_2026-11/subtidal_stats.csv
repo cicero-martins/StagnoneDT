@@ -1,0 +1,5 @@
+,range_cm,std_cm,slope_cm_per_day,r_vs_pantelleria
+boundary (CMEMS zos),10.307,2.889,-0.870,0.933
+"model, Altavilla Est",35.422,11.065,-3.506,0.832
+"gauge, Altavilla Est",20.228,5.359,-1.263,0.820
+"gauge, Pantelleria-Scauri",17.596,5.573,-1.748,1.000
