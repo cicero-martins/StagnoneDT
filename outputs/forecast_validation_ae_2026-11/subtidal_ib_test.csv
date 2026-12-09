@@ -1,9 +1,13 @@
 gauge,series,rmse_cm,r,fit_a_zos,fit_b_ib
-gauge Pantelleria,zos,3.058,0.933,1.669,0.075
-gauge Pantelleria,zos + ib,4.431,0.883,1.669,0.075
-gauge Pantelleria,model offshore,4.423,0.880,1.669,0.075
-gauge Pantelleria,model AE,7.134,0.832,1.669,0.075
-gauge AE,zos,2.967,0.913,2.710,-0.585
-gauge AE,zos + ib,5.926,0.723,2.710,-0.585
-gauge AE,model offshore,6.131,0.691,2.710,-0.585
-gauge AE,model AE,7.638,0.782,2.710,-0.585
+gauge Pantelleria,zos,2.693,0.939,1.486,0.121
+gauge Pantelleria,zos + ib,4.530,0.899,1.486,0.121
+gauge Pantelleria,model offshore,4.506,0.899,1.486,0.121
+gauge Pantelleria,model AE,7.369,0.838,1.486,0.121
+gauge Pantelleria,"model offshore, pavBnd 0",2.849,0.934,1.486,0.121
+gauge Pantelleria,"model AE, pavBnd 0",4.090,0.722,1.486,0.121
+gauge AE,zos,2.859,0.906,2.665,-0.575
+gauge AE,zos + ib,6.120,0.709,2.665,-0.575
+gauge AE,model offshore,6.330,0.677,2.665,-0.575
+gauge AE,model AE,7.871,0.772,2.665,-0.575
+gauge AE,"model offshore, pavBnd 0",3.246,0.846,2.665,-0.575
+gauge AE,"model AE, pavBnd 0",2.586,0.891,2.665,-0.575

@@ -81,6 +81,24 @@ def analysis_days():
     return {k: pd.concat(v).sort_index() for k, v in out.items()}
 
 
+def pav0_days():
+    """Test chain with pavBnd = 0 (forecast/pav0_<D>, PAVBND=0 in
+    forecast_cycle_simit.sh): cycles of 28 and 30 Nov and 2, 4 and 6 Dec, each
+    restarted from the previous one at D-2, the first from the operational
+    cycle of 27 Nov at 26 Nov. Days [D-2, D) of each cycle tile the window."""
+    out = {'mod': [], 'off': []}
+    for p in sorted(FC.glob('pav0_2026????')):
+        day = pd.Timestamp(p.name[5:])
+        a, b = day - pd.Timedelta('2D'), day - pd.Timedelta('1s')
+        fh = p / 'his' / 'Stagnone_dxy01_15m_0000_his.nc'
+        if fh.exists():
+            out['mod'].append(his_station(fh, 'AltaVilaEst').loc[a:b])
+            out['off'].append(his_station(fh, 'ObservationPoint01').loc[a:b])
+    if not out['mod']:
+        return None
+    return {k: pd.concat(v).sort_index() for k, v in out.items()}
+
+
 def read_tad(fp):
     d = pd.read_csv(fp)
     t = pd.to_datetime(d.iloc[:, 0], format='%d %b %Y %H:%M:%S')
@@ -93,26 +111,35 @@ def lowpass(s):
     return s.rolling('25h', center=True, min_periods=120).mean()
 
 
-def ib_test(s):
+def ib_test(s, p0=None):
     """pavBnd = 101330 Pa in the cycle MDUs makes FM add the inverse barometer
     (pavBnd - patm) / (rho g) to the prescribed level. If the CMEMS zos already
     carries the pressure response, the boundary counts it twice. The gauges
     decide between zos alone and zos plus the correction."""
     ib = (PAV_BND - s['patm']) / (RHO * 9.81)
-    lp = pd.DataFrame({k: lowpass(v) for k, v in {
-        'zos': s['bnd'], 'ib': ib, 'model offshore': s['off'], 'model AE': s['mod'],
-        'gauge AE': pd.read_csv(AE, index_col='time', parse_dates=True).h_m,
-        'gauge Pantelleria': read_tad(PANT)}.items()}).loc[T0:T1].dropna()
+    src = {'zos': s['bnd'], 'ib': ib, 'model offshore': s['off'], 'model AE': s['mod'],
+           'gauge AE': pd.read_csv(AE, index_col='time', parse_dates=True).h_m,
+           'gauge Pantelleria': read_tad(PANT)}
+    series = ['zos', 'zos + ib', 'model offshore', 'model AE']
+    if p0 is not None:
+        src.update({'model offshore, pavBnd 0': p0['off'], 'model AE, pavBnd 0': p0['mod']})
+        series += ['model offshore, pavBnd 0', 'model AE, pavBnd 0']
+    lp = pd.DataFrame({k: lowpass(v) for k, v in src.items()}).loc[T0:T1].dropna()
     lp = lp - lp.mean()
     lp['zos + ib'] = lp['zos'] + lp['ib']
     rms = lambda x: 100 * np.sqrt((x**2).mean())  # noqa: E731
     print(f"model offshore against zos + ib: RMS difference "
           f"{rms(lp['model offshore'] - lp['zos + ib']):.2f} cm")
+    if p0 is not None:
+        print(f"model offshore with pavBnd 0 against zos: RMS difference "
+              f"{rms(lp['model offshore, pavBnd 0'] - lp['zos']):.2f} cm")
     print(f"correlation of zos and ib: {lp['zos'].corr(lp['ib']):.2f}")
+    print('subtidal standard deviation (cm)')
+    print((100 * lp.std()).round(2).to_string())
     rows = []
     for gauge in ('gauge Pantelleria', 'gauge AE'):
         a, b = np.linalg.lstsq(lp[['zos', 'ib']].values, lp[gauge].values, rcond=None)[0]
-        for c in ('zos', 'zos + ib', 'model offshore', 'model AE'):
+        for c in series:
             rows.append({'gauge': gauge, 'series': c,
                          'rmse_cm': rms(lp[gauge] - lp[c]), 'r': lp[gauge].corr(lp[c]),
                          'fit_a_zos': a, 'fit_b_ib': b})
@@ -124,10 +151,12 @@ def ib_test(s):
 
 def main():
     s = analysis_days()
-    ib_test(s)
+    p0 = pav0_days()
+    ib_test(s, p0)
     ser = {
         'boundary (CMEMS zos)': s['bnd'],
         'model, Altavilla Est': s['mod'],
+        **({'model, Altavilla Est, pavBnd 0': p0['mod']} if p0 else {}),
         'gauge, Altavilla Est': pd.read_csv(AE, index_col='time', parse_dates=True).h_m,
         'gauge, Pantelleria-Scauri': read_tad(PANT),
     }
@@ -147,8 +176,12 @@ def main():
     stats.to_csv(OUT / 'subtidal_stats.csv', float_format='%.3f', lineterminator='\n')
 
     fig, ax = plt.subplots(figsize=(12, 4.5))
-    for (k, c) in zip(lp, ['C2', 'C0', 'k', 'C1']):
-        ax.plot(lp.index, 100 * lp[k], color=c, lw=1.6, label=k)
+    colours = {'boundary (CMEMS zos)': 'C2', 'model, Altavilla Est': 'C0',
+               'model, Altavilla Est, pavBnd 0': 'C4', 'gauge, Altavilla Est': 'k',
+               'gauge, Pantelleria-Scauri': 'C1'}
+    for k in lp:
+        ax.plot(lp.index, 100 * lp[k], color=colours[k], lw=1.6, label=k,
+                ls='--' if 'pavBnd 0' in k else '-')
     ax.axhline(0, color='0.7', lw=0.8)
     ax.set_ylabel('subtidal anomaly (cm)')
     ax.set_title('25 h running mean of water level, analysis day of each cycle, '
