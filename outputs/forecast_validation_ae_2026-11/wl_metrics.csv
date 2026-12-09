@@ -1,0 +1,4 @@
+class,n_days,rmse_anom_cm,r,std_ratio,std_obs_cm
+analysis,10.600,8.689,0.721,1.418,8.847
+lead 1,9.600,8.277,0.662,1.316,8.327
+lead 2,8.600,7.770,0.535,1.079,7.733

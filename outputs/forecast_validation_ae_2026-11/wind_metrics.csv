@@ -1,0 +1,4 @@
+class,n_days,speed_obs,speed_mod,ratio_mod_obs,r_speed,r_u,r_v,dir_mean_diff_deg,dir_mean_absdiff_deg
+analysis,10.600,4.104,4.201,1.024,0.763,0.743,0.815,-3.758,29.053
+lead 1,9.600,4.144,4.212,1.016,0.783,0.731,0.813,-3.877,29.426
+lead 2,8.600,4.234,4.153,0.981,0.788,0.792,0.783,-8.494,25.300
