@@ -1,6 +1,6 @@
 """
 Summary figures of the pavBnd comparison at Altavilla Est, 26 November to
-5 December 2026, for docs/forecast_pavbnd_correction_2026-12.md.
+5 December 2026, for docs/forecast_validation_altavilla_2026-11.md.
 
   pavbnd_fig1_series.png      level anomaly and 25 h mean, gauge and both runs
   pavbnd_fig2_mechanism.png   subtidal model error against the inverse barometer
