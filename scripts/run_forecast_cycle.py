@@ -51,11 +51,17 @@ def ssh(cmd, check=True):
 
 
 def earlier_cycle(start):
-    """The latest earlier cycle whose run wrote a restart at `start`."""
+    """The latest earlier cycle whose run wrote a restart at `start` under
+    pavBnd = 0, the value of forecast_cycle_simit.sh. A restart from a run
+    with pavBnd = 101330 Pa would carry its level, lowered or raised by the
+    inverse barometer counted twice. The test chain forecast/pav0_<D> of
+    26 Nov to 8 Dec 2026 is a candidate as well, ranked by its date D."""
     s8 = f'{start:%Y%m%d}'
-    out = ssh(f'for c in $(ls -1d {FC}/2* 2>/dev/null | sort -r); do '
+    out = ssh(f'for c in $(ls -1d {FC}/2* {FC}/pav0_2* 2>/dev/null '
+              f"| awk -F/ '{{n=$NF; sub(/^pav0_/, \"\", n); print n, $0}}' | sort -r | cut -d' ' -f2); do "
               f'[ "$(cat $c/STATUS 2>/dev/null)" = ok ] && '
               f'ls $c/run/DFM_OUTPUT_*/Stagnone_dxy01_15m_0000_{s8}_000000_rst.nc >/dev/null 2>&1 '
+              f"&& grep -qE '^pavBnd += *0(\\.0*)? ' $c/run/Stagnone_dxy01_15m_0000.mdu "
               f'&& {{ echo $c; break; }}; done', check=False)
     return out.splitlines()[0] if out else None
 

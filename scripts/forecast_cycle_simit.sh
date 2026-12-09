@@ -26,9 +26,13 @@
 #   TPL, when set, names another template with its own partitioned grids, such
 #   as _veg_waves_ic3d_noland (net of build_forecast_dryland_net.py); the
 #   restarts of one template fit only the cycles of the same template.
-#   PAVBND, when set, replaces pavBnd of the template (101330 Pa, under which
-#   FM adds the inverse barometer to the boundary level); PAVBND=0 leaves the
-#   CMEMS zos as the only boundary level.
+#   pavBnd = 0 replaces the 101330 Pa of the template, under which FM adds the
+#   inverse barometer to the boundary level. The CMEMS zos already carries the
+#   pressure response, and the correction counted it twice: in the test chain
+#   of 26 Nov to 6 Dec 2026 (forecast/pav0_<D>) pavBnd = 0 brings the RMSE of
+#   the level anomaly at the Altavilla Est gauge from 8.7 to 3.9 cm
+#   (validate_forecast_subtidal_2026-11.py). PAVBND sets another value, and
+#   PAVBND= (empty) keeps that of the template.
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -42,7 +46,7 @@ PICK=$HOME/simit_tools/simit_pick_cores.sh
 BIN=$HOME/Scaricati/delft3dfm/lnx64/bin
 PY=$HOME/miniconda3/envs/stagnone_extract/bin/python
 OLD=20250701to20250710
-PAVBND=${PAVBND:-}
+PAVBND=${PAVBND-0}
 N=8; T=8
 fail() { echo "failed: $*" > "$CYC/STATUS"; echo "$(date -Is) failed: $*"; exit 3; }
 echo running > "$CYC/STATUS"
