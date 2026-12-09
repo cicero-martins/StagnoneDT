@@ -2,7 +2,7 @@
 
 This repository holds a three-dimensional coupled wave and hydrodynamic model of the Stagnone di Marsala, a shallow vegetated lagoon on the western coast of Sicily. The model is built with Delft3D Flexible Mesh coupled to SWAN. The work is a PhD project at the Università degli Studi di Palermo, within the Interreg VI-A Italia–Malta WETWISE project. Runs are executed on a Linux server of the university (simit, Intel MPI) and on Windows workstations.
 
-**Stage of development.** A digital twin is the objective of the project, and the repository is not yet one. The model is a validated hindcast model, run in batch over chosen windows and evaluated against tide gauges and surface drifters. Its outputs are published in the [WetWise portal](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/index.html) as a viewer of past simulations. Scheduled forecast runs, automatic ingestion of observations, continuous comparison with them and data assimilation, which distinguish a digital twin from a model, are not in place.
+**Stage of development.** A digital twin is the objective of the project, and the repository is not yet one. The model is a validated hindcast model, run in batch over chosen windows and evaluated against tide gauges and surface drifters. A daily forecast of the WAV+VEG member has run without intervention since 29 November 2026 and is published in the [WetWise portal](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/forecast/index.html), beside the [hindcast](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/hindcast.html). Automatic ingestion of observations, continuous comparison with them and data assimilation, which distinguish a digital twin from a forecast model, are not in place, and the forecast has not yet been validated against the lagoon stations ([docs/forecast_operation_2026-12-07.md](docs/forecast_operation_2026-12-07.md)).
 
 <p align="center">
   <img src="manuscript_v2/figures/study_area_stagnone.png" width="620" alt="Study area, model domain and lagoon"/><br/>
@@ -18,7 +18,7 @@ This repository holds a three-dimensional coupled wave and hydrodynamic model of
 | Process ensemble | Complete 2 × 2 × 2 factorial in wave coupling, canopy and bed mobility over 1 to 10 July 2025, run from a stratified initial state |
 | Validation | Three lagoon tide gauges, the Marettimo gauge offshore, and 35 surface drifters in twelve deployments withheld from model decisions |
 | Mobile bed | D-Morphology with two fractions runs, but the present parameters give implausible suspended load and bed change under waves; a plausibility sweep of the deposition threshold and skin friction is running on simit |
-| WetWise portal | [Published on EDITO](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/index.html), with surface fields, station series and vertical velocity sections of the hindcast |
+| WetWise portal | Published on EDITO, a [daily forecast](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/forecast/index.html) of D-1 to D+2 and the [hindcast](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/hindcast.html) of July 2025, with surface fields, station series and vertical velocity sections |
 | Infrastructure | Runs on simit through a shared core allocator; a 14.6 TB volume is mounted at `/storage` for long runs |
 
 ## Site
@@ -123,12 +123,12 @@ The design and cost of the mesh and layer tests are documented in [docs/mesh_con
 1. **Process ensemble.** Manuscript on the ensemble results, in internal review.
 2. **Mobile-bed plausibility.** Three-day cold starts from 1 July with bed updating from the end of the first day, varying the deposition threshold of the silt (`TcrSed`), the skin-friction formulation of Soulsby (2004) (`BsSkin`), the critical erosion stress and the erosion parameter, and the canopy in SWAN through Dalrymple dissipation. The target is a lagoon silt concentration of a few to about 20 mg/l, bed change at the millimetre scale and a closed sediment volume balance, after which a nine-day mobile-bed arm is rerun.
 3. **Seagrass decline.** Cover scenarios of 2003 and 2025 from the Maltese et al. (2025) maps, and a velocity-dependent *P. oceanica* resistance following the flume law of Ciraolo and Ferreri (2006).
-4. **Towards operation.** A forecast chain on the CMEMS analysis and forecast product, which is the step from the present hindcast model towards a digital twin, and a scenario of reopening the historic channel at Isola Grande.
+4. **Towards operation.** Validation of the daily forecast chain (CMEMS analysis and forecast at the boundary, ICON-2I meteorology) against the AltaVilaEst and meteorological station records, ingestion of those records into the chain, and a scenario of reopening the historic channel at Isola Grande.
 5. **Sediment.** Satellite-derived bathymetry from several PlanetScope scenes per year, where a single pair is dominated by radiometric offset, and the fine-sediment input of the Trapani canal system.
 
 ## WetWise portal
 
-The portal at <https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/index.html> serves the full-physics member on a base grid over the whole domain and a detail grid over the lagoon, with station series and perspective views of vertical velocity sections. The fields are regridded on simit by [scripts/regrid_wetwise_source.py](scripts/regrid_wetwise_source.py) and packed for the browser by [scripts/build_wetwise_hydrodynamics_demo.py](scripts/build_wetwise_hydrodynamics_demo.py).
+The portal at <https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/index.html> opens on the [forecast page](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/forecast/index.html), rebuilt every day at 10:30 local time from the latest cycle of the daily chain ([scripts/run_forecast_cycle.py](scripts/run_forecast_cycle.py), [scripts/run_forecast_portal.py](scripts/run_forecast_portal.py)). The [hindcast page](https://minio.dive.edito.eu/oidc-cmartinsjr/wetwise-portal/hindcast.html) serves the full-physics member of July 2025. Both pages show the fields on a base grid over the whole domain and a detail grid over the lagoon, with station series and perspective views of vertical velocity sections. The fields are regridded on simit by [scripts/regrid_wetwise_source.py](scripts/regrid_wetwise_source.py) and packed for the browser by [scripts/build_wetwise_hydrodynamics_demo.py](scripts/build_wetwise_hydrodynamics_demo.py).
 
 ## Notebook catalogue
 
