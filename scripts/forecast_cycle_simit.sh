@@ -26,6 +26,9 @@
 #   TPL, when set, names another template with its own partitioned grids, such
 #   as _veg_waves_ic3d_noland (net of build_forecast_dryland_net.py); the
 #   restarts of one template fit only the cycles of the same template.
+#   PAVBND, when set, replaces pavBnd of the template (101330 Pa, under which
+#   FM adds the inverse barometer to the boundary level); PAVBND=0 leaves the
+#   CMEMS zos as the only boundary level.
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -39,6 +42,7 @@ PICK=$HOME/simit_tools/simit_pick_cores.sh
 BIN=$HOME/Scaricati/delft3dfm/lnx64/bin
 PY=$HOME/miniconda3/envs/stagnone_extract/bin/python
 OLD=20250701to20250710
+PAVBND=${PAVBND:-}
 N=8; T=8
 fail() { echo "failed: $*" > "$CYC/STATUS"; echo "$(date -Is) failed: $*"; exit 3; }
 echo running > "$CYC/STATUS"
@@ -90,6 +94,7 @@ for m in "$D"/Stagnone_dxy01_15m*.mdu; do
               -e 's/^(epsHu +=) *[0-9.eE+-]+/\1 0.01/' \
               -e 's/^(maxVelocity +=) *[0-9.]+/\1 25.0/' \
               -e 's/^(maxVelocityDiff +=) *[0-9.]+/\1 5.0/' "$m"
+    [[ -n $PAVBND ]] && sed -i -E "s/^(pavBnd +=) *[0-9.]+/\1 $PAVBND/" "$m"
     grep -qiE '^ *comInterval *=' "$m" || sed -i -E 's/^(mapInterval +=.*)$/\1\ncomInterval                       = 3600.0/' "$m"
     p=$(basename "$m" .mdu | sed -n 's/.*_\(00[0-9][0-9]\)$/\1/p')
     if [[ $PREV == cold ]]; then
