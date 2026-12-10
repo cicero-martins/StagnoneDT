@@ -308,7 +308,7 @@ def operations(slide, y0):
             "numerical weather forecast, runs the canopy and wave configuration from "
             "two days back to two days ahead in about 45 min on eight partitions and "
             "publishes the fields on the WetWise portal (EDITO).", 17, BODY)],
-          [("Water level at AltaVilaEst, 28 November to 5 December 2026, has a "
+          [("Water level at AltaVilaEst, 26 November to 5 December 2026, has a "
             "correlation of 0.90 and an RMSE of 3.9 cm.", 17, BODY)],
           [("Further applications include lagoon renewal (e-folding time 31–44 d), "
             "the sources of turbidity events and the transfer of the chain to the "
