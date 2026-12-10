@@ -1,0 +1,130 @@
+"""Surface currents of the WV member (coupled D-Flow FM and SWAN, Posidonia
+canopy in the vegetation module) over a Sentinel-2 true-colour scene of the
+Stagnone di Marsala, for the WETWISE poster.
+
+Input
+    data/processed/poster_hero_wv.npz, written on simit by
+    scripts/extract_poster_hero_simit.py from the map files of
+    model/_veg_waves_ic3d (instant of largest mean surface speed after 36 h)
+    data/raw/satellite/s2_cogs_july2025/S2C_33STB_20250708_0_L2A_B0[234].tif
+
+Output
+    docs/poster/assets/hero_currents.png
+"""
+from pathlib import Path
+
+import matplotlib.patheffects as pe
+import matplotlib.pyplot as plt
+import numpy as np
+import rasterio
+from matplotlib.colors import LinearSegmentedColormap
+from pyproj import Transformer
+from rasterio.windows import from_bounds
+from scipy.interpolate import griddata
+from scipy.spatial import cKDTree
+
+ROOT = Path(__file__).resolve().parents[1]
+S2 = ROOT / "data/raw/satellite/s2_cogs_july2025/S2C_33STB_20250708_0_L2A_B0{}.tif"
+OUT = ROOT / "docs/poster/assets/hero_currents.png"
+
+LON = (12.408, 12.482)
+LAT = (37.826, 37.912)
+STEP = 20.0  # m, interpolation grid for the streamlines
+WIDTH_CM = 23.0  # printed width on the poster, so that font sizes are true
+
+PLACES = [("Isola Grande", 12.4435, 37.8775, "center"),
+          ("Mozia", 12.4675, 37.8735, "center"),
+          ("northern inlet", 12.4515, 37.9085, "right"),
+          ("southern inlet", 12.4415, 37.8405, "right"),
+          ("Marsala", 12.477, 37.833, "center")]
+
+to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32633", always_xy=True)
+
+
+def bounds_utm():
+    xs, ys = to_utm.transform([LON[0], LON[1], LON[0], LON[1]],
+                              [LAT[0], LAT[0], LAT[1], LAT[1]])
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def s2_rgb(b):
+    bands = []
+    for n in (4, 3, 2):
+        with rasterio.open(str(S2).format(n)) as src:
+            win = from_bounds(*b, transform=src.transform)
+            a = src.read(1, window=win).astype(float)
+        bands.append(a)
+    rgb = np.dstack(bands)
+    lo, hi = np.percentile(rgb[rgb > 0], (1, 99.3))
+    rgb = np.clip((rgb - lo) / (hi - lo), 0, 1) ** 0.85
+    return rgb
+
+
+def main():
+    b = bounds_utm()
+    rgb = s2_rgb(b)
+    d = np.load(ROOT / "data/processed/poster_hero_wv.npz")
+    fx, fy = to_utm.transform(d["x"], d["y"])
+    wet = d["mesh2d_waterdepth"] > 0.05
+    fx, fy, u, v = fx[wet], fy[wet], d["u"][wet], d["v"][wet]
+
+    gx = np.arange(b[0], b[2], STEP)
+    gy = np.arange(b[1], b[3], STEP)
+    GX, GY = np.meshgrid(gx, gy)
+    U = griddata((fx, fy), u, (GX, GY), method="linear")
+    V = griddata((fx, fy), v, (GX, GY), method="linear")
+    dist, _ = cKDTree(np.c_[fx, fy]).query(np.c_[GX.ravel(), GY.ravel()])
+    far = dist.reshape(GX.shape) > 90.0
+    U[far] = np.nan
+    V[far] = np.nan
+    S = np.hypot(U, V)
+
+    w_cm, h_cm = WIDTH_CM, WIDTH_CM * (b[3] - b[1]) / (b[2] - b[0])
+    fig = plt.figure(figsize=(w_cm / 2.54, h_cm / 2.54), dpi=400)
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.imshow(rgb * 0.78, extent=(b[0], b[2], b[1], b[3]), origin="upper",
+              interpolation="bicubic")
+    cmap = LinearSegmentedColormap.from_list(
+        "hero", ["#8fd8f0", "#f4f1a6", "#ffc23d", "#ff7a3d"])
+    smax = np.nanpercentile(S, 99)
+    lw = 0.5 + 2.4 * np.clip(S / smax, 0, 1)
+    sp = ax.streamplot(gx, gy, U, V, density=4.2, color=S, cmap=cmap,
+                       norm=plt.Normalize(0, smax), linewidth=lw, arrowsize=0.7,
+                       minlength=0.12, maxlength=6.0, integration_direction="both")
+    sp.lines.set_alpha(0.95)
+
+    halo = [pe.withStroke(linewidth=4, foreground="#0d2137", alpha=0.85)]
+    for name, lon, lat, ha in PLACES:
+        px, py = to_utm.transform(lon, lat)
+        ax.text(px, py, name, ha=ha, va="center", color="white", fontsize=17,
+                fontstyle="italic", path_effects=halo)
+
+    # scale bar and north arrow in the open sea, lower left
+    x0, y0 = b[0] + 700, b[1] + 700
+    ax.plot([x0, x0 + 1000], [y0, y0], color="white", lw=4, solid_capstyle="butt")
+    ax.text(x0 + 500, y0 + 180, "1 km", ha="center", color="white", fontsize=16,
+            path_effects=halo)
+    ax.annotate("N", xy=(x0 + 1600, y0 + 700), xytext=(x0 + 1600, y0 - 50),
+                ha="center", color="white", fontsize=17, fontweight="bold",
+                arrowprops=dict(arrowstyle="-|>", color="white", lw=2.5),
+                path_effects=halo)
+
+    cax = ax.inset_axes([0.06, 0.22, 0.30, 0.016])
+    cb = fig.colorbar(sp.lines, cax=cax, orientation="horizontal")
+    cb.outline.set_visible(False)
+    cb.set_ticks([0, 0.1, 0.2, 0.3])
+    cax.tick_params(colors="white", labelsize=15, length=0, pad=6)
+    cb.set_label("surface speed (m/s)", color="white", fontsize=16, labelpad=8)
+    cax.xaxis.set_label_position("top")
+
+    ax.set_xlim(b[0], b[2])
+    ax.set_ylim(b[1], b[3])
+    ax.set_axis_off()
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(OUT, dpi=400)
+    plt.close(fig)
+    print(OUT, d["time"], f"smax {smax:.3f} m/s", f"{w_cm:.1f} x {h_cm:.1f} cm")
+
+
+if __name__ == "__main__":
+    main()
