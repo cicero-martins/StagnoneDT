@@ -73,6 +73,56 @@ def s2_rgb(b):
     return rgb
 
 
+def legend_wide(fig, ax, b, mappable, smax, halo):
+    """Colour bar above, scale bar and north arrow below, in the open sea."""
+    x0, y0 = b[0] + 700, b[1] + 700
+    ax.plot([x0, x0 + 1000], [y0, y0], color="white", lw=4, solid_capstyle="butt")
+    ax.text(x0 + 500, y0 + 180, "1 km", ha="center", color="white", fontsize=16,
+            path_effects=halo)
+    ax.annotate("N", xy=(x0 + 1600, y0 + 700), xytext=(x0 + 1600, y0 - 50),
+                ha="center", color="white", fontsize=17, fontweight="bold",
+                arrowprops=dict(arrowstyle="-|>", color="white", lw=2.5),
+                path_effects=halo)
+    cax = ax.inset_axes([0.06, 0.22, 0.30, 0.016])
+    cb = fig.colorbar(mappable, cax=cax, orientation="horizontal")
+    cb.outline.set_visible(False)
+    step = 0.1 if smax > 0.25 else 0.05
+    cb.set_ticks(np.arange(0, smax + 1e-9, step))
+    cax.tick_params(colors="white", labelsize=15, length=0, pad=6)
+    cb.set_label("surface speed (m/s)", color="white", fontsize=16, labelpad=8)
+    cax.xaxis.set_label_position("top")
+
+
+def legend_compact(fig, ax, b, mappable, halo):
+    """Colour bar, scale bar and north arrow in one small box, lower left."""
+    from matplotlib.patches import FancyBboxPatch
+    W, H = b[2] - b[0], b[3] - b[1]
+    ax.add_patch(FancyBboxPatch((0.02, 0.02), 0.30, 0.125,
+                                boxstyle="round,pad=0,rounding_size=0.008",
+                                transform=ax.transAxes, facecolor="#0d2137",
+                                alpha=0.85, edgecolor="none", zorder=4))
+    cax = ax.inset_axes([0.045, 0.098, 0.19, 0.010])
+    cax.set_zorder(6)
+    cb = fig.colorbar(mappable, cax=cax, orientation="horizontal")
+    cb.outline.set_visible(False)
+    vmax = mappable.norm.vmax
+    cb.set_ticks([0, vmax / 2, vmax])
+    cb.set_ticklabels([f"{t:g}" for t in (0, vmax / 2, vmax)])
+    cax.tick_params(colors="white", labelsize=14, length=0, pad=4)
+    cb.set_label("surface speed (m/s)", color="white", fontsize=15, labelpad=5)
+    cax.xaxis.set_label_position("top")
+    x0, y0 = b[0] + 0.045 * W, b[1] + 0.038 * H
+    ax.plot([x0, x0 + 1000], [y0, y0], color="white", lw=3.5,
+            solid_capstyle="butt", zorder=5)
+    ax.text(x0 + 500, y0 + 0.008 * H, "1 km", ha="center", va="bottom",
+            color="white", fontsize=14, zorder=5)
+    xn = b[0] + 0.285 * W
+    ax.annotate("N", xy=(xn, b[1] + 0.125 * H), xytext=(xn, b[1] + 0.032 * H),
+                ha="center", va="bottom", color="white", fontsize=15,
+                fontweight="bold", zorder=5,
+                arrowprops=dict(arrowstyle="-|>", color="white", lw=2.2))
+
+
 def main():
     b = bounds_utm()
     rgb = s2_rgb(b)
@@ -142,31 +192,9 @@ def main():
                 fontstyle="italic", path_effects=halo)
 
     if FIELD:
-        # backing for the colour bar, scale bar and north arrow, lower left
-        from matplotlib.patches import FancyBboxPatch
-        ax.add_patch(FancyBboxPatch((0.025, 0.025), 0.37, 0.235,
-                                    boxstyle="round,pad=0,rounding_size=0.012",
-                                    transform=ax.transAxes, facecolor="#0d2137",
-                                    alpha=0.88, edgecolor="none", zorder=4))
-    # scale bar and north arrow in the open sea, lower left
-    x0, y0 = b[0] + 700, b[1] + 700
-    ax.plot([x0, x0 + 1000], [y0, y0], color="white", lw=4, solid_capstyle="butt", zorder=5)
-    ax.text(x0 + 500, y0 + 180, "1 km", ha="center", color="white", fontsize=16, zorder=5,
-            path_effects=halo)
-    ax.annotate("N", zorder=5, xy=(x0 + 1600, y0 + 700), xytext=(x0 + 1600, y0 - 50),
-                ha="center", color="white", fontsize=17, fontweight="bold",
-                arrowprops=dict(arrowstyle="-|>", color="white", lw=2.5),
-                path_effects=halo)
-
-    cax = ax.inset_axes([0.06, 0.212, 0.30, 0.016] if FIELD else [0.06, 0.22, 0.30, 0.016])
-    cax.set_zorder(6)
-    cb = fig.colorbar(mappable, cax=cax, orientation="horizontal")
-    cb.outline.set_visible(False)
-    step = 0.1 if smax > 0.25 else (0.05 if smax > 0.1 else 0.02)
-    cb.set_ticks(np.arange(0, smax + 1e-9, step))
-    cax.tick_params(colors="white", labelsize=15, length=0, pad=6)
-    cb.set_label("surface speed (m/s)", color="white", fontsize=16, labelpad=8)
-    cax.xaxis.set_label_position("top")
+        legend_compact(fig, ax, b, mappable, halo)
+    else:
+        legend_wide(fig, ax, b, mappable, smax, halo)
 
     ax.set_xlim(b[0], b[2])
     ax.set_ylim(b[1], b[3])
