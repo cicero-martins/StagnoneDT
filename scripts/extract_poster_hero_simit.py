@@ -1,5 +1,8 @@
 """Surface velocity, wave height and bed level of the WV member over the lagoon
-at the instant of largest mean lagoon surface speed after spin-up."""
+at the instant of largest mean lagoon surface speed after spin-up, or at the
+instant given as third argument (e.g. 2025-07-06T00:30).
+
+Usage: python extract_poster_hero_simit.py <run dir> <out.npz> [time]"""
 import glob
 import sys
 
@@ -39,6 +42,8 @@ for ds, idx in parts:
     n += idx.size
 spd /= n
 it = cand[int(np.argmax(spd))]
+if len(sys.argv) > 3:  # explicit instant, e.g. 2025-07-06T00:30
+    it = int(np.argmin(np.abs(times - np.datetime64(sys.argv[3]))))
 print("time", times[it], "mean speed", spd.max(), flush=True)
 
 keep = {}

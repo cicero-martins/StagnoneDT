@@ -1,12 +1,14 @@
 """WETWISE poster for a general audience, 60 x 80 cm portrait.
 
 Companion of build_poster_wetwise_2026.py (technical version), whose helpers,
-palette, funding strip and partner logos it reuses. The hero image is the same,
-the result panels come from scripts/figure_poster_general.py and the text
-addresses readers outside coastal engineering.
+palette, funding strip and partner logos it reuses. The result panels come from scripts/figure_poster_general.py and the text
+addresses readers outside coastal engineering. The hero shows 6 July 2025
+00:30 (hero_currents_0706.png, see figure_poster_hero.py), and the portal
+screenshot is portal_wetwise_2026-12.png.
 
 Output: docs/poster/wetwise_poster_stagnone_2026_general.pptx
 """
+from PIL import Image, ImageDraw
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -27,7 +29,7 @@ PALE = RGBColor(0xE6, 0xEE, 0xF4)
 def header(slide, lay):
     for fn, (x, y, w, h) in lay.items():
         if fn == "logo_1.png":
-            picture(slide, A / fn, x, y, w, h)
+            base.logo(slide, fn, x, y, w, h)
     box(slide, 0, 6.8, W, 8.6, NAVY)
     text(slide, M, 7.5, W - 2 * M, 2.6,
          [("A digital twin of the Stagnone di Marsala lagoon", 60, WHITE, True,
@@ -43,99 +45,91 @@ def header(slide, lay):
 
 
 def hero(slide, y0):
-    pic = picture(slide, A / "hero_currents.png", M, y0, w=HERO_W)
-    cap = box(slide, M + 0.5, y0 + 0.5, 8.4, 7.7, NAVY)
+    pic = picture(slide, A / "hero_currents_0706.png", M, y0, w=HERO_W)
+    cap = box(slide, M + 0.5, y0 + 0.5, 8.4, 8.4, NAVY)
     alpha(cap, 0.72)
     text(slide, M + 1.0, y0 + 0.9, 7.4, 8.0,
          [[("Currents at the surface", 22, WHITE, True)],
-          [("Computed by the model for the night of 9 July 2025, under "
-            "north-westerly wind, over a Sentinel-2 satellite image of the lagoon "
-            "(modified Copernicus Sentinel data). Brighter and thicker lines "
-            "mark faster water.", 17, PALE)]], space_after=4, line=0.95)
+          [("Computed by the model for the night of 6 July 2025, under a light "
+            "northerly wind, over a Sentinel-2 satellite image of the lagoon "
+            "(modified Copernicus Sentinel data). Inside the lagoon the flow "
+            "breaks into eddies around Mozia and along Isola Grande.", 17, PALE)]],
+         space_after=4, line=0.95)
     return pic.height / 360000
 
 
-def loop_diagram(slide, x, y, w):
-    """Measure, simulate, compare and forecast as a chain of four boxes."""
+def locator_map():
+    """Panel (a) of the study-area figure of the manuscript, with its Italy
+    inset, without the axes and without the label of the panel (b) box."""
+    out = A / "locator_domain.png"
+    if not out.exists():
+        im = Image.open(base.ROOT / "manuscript_v3/figures/study_area_stagnone.png").convert("RGB")
+        ImageDraw.Draw(im).rectangle((1585, 712, 1700, 785), fill=(231, 230, 225))
+        im.crop((202, 89, 1746, 1276)).save(out)
+    return out
+
+
+def chain(slide, x, y, w, h):
+    """Measure, simulate, compare and forecast as a column of four boxes."""
     steps = [("Measure", "water level, wind, drifters and satellite images", GREEN),
-             ("Simulate", "a 3D model of currents and waves that includes the "
-              "seagrass", DEEP),
-             ("Compare", "the model against the measurements, every day", AMBER),
-             ("Forecast", "two days ahead, published on the web", CANOPY)]
-    gap = 0.9
-    bw = (w - 3 * gap) / 4
-    bh = 4.4
+             ("Simulate", "currents and waves in 3D, with the seagrass meadows", DEEP),
+             ("Compare", "the model against the measurements", AMBER),
+             ("Forecast", "two days ahead, every day, on the web portal", CANOPY)]
+    gap = 0.45
+    bh = (h - 3 * gap) / 4
     for i, (head, body, col) in enumerate(steps):
-        bx = x + i * (bw + gap)
-        box(slide, bx, y, bw, 1.3, col, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.18)
-        text(slide, bx, y + 0.08, bw, 1.2, [(head, 22, WHITE, True)],
-             align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-        box(slide, bx, y + 1.45, bw, bh - 1.45, MIST, line=EDGE,
-            shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.08)
-        text(slide, bx + 0.35, y + 1.75, bw - 0.7, bh - 1.9, [(body, 19, BODY)],
-             align=PP_ALIGN.CENTER, line=0.95)
-        if i < 3:
-            a = box(slide, bx + bw + 0.12, y + 0.3, gap - 0.24, 0.7, MUTED,
-                    shape=MSO_SHAPE.RIGHT_ARROW)
-    return y + bh
+        by = y + i * (bh + gap)
+        box(slide, x, by, w, bh, col, shape=MSO_SHAPE.ROUNDED_RECTANGLE, radius=0.12)
+        text(slide, x + 0.5, by + 0.3, w - 1.0, bh - 0.5,
+             [[(head, 22, WHITE, True)], [(body, 17, WHITE)]], space_after=2,
+             line=0.95, anchor=MSO_ANCHOR.MIDDLE)
 
 
 def right_column(slide, x, y0, w, y1):
-    section(slide, y0, "The lagoon and the project", x=x, w=w)
+    section(slide, y0, "The lagoon", x=x, w=w)
     y = y0 + 2.3
-    sg_h = 17.0
-    sg = picture(slide, A / "seagrass_rf.png", x, y, h=sg_h)
+    ih = 11.3
+    sg = picture(slide, A / "seagrass_rf.png", x, y, h=ih)
     sgw = sg.width / 360000
     sg.left = Cm(x + w - sgw)
-    tw = w - sgw - 0.9
-    text(slide, x, y, tw, sg_h,
-         [[("The Stagnone di Marsala, on the western tip of Sicily, is a lagoon of "
-            "about 20 km² and about 1 m mean depth, sheltered from the open sea by "
-            "Isola Grande and connected to it by two inlets. It surrounds the "
-            "island of Mozia, site of a Phoenician settlement, is bordered by salt "
-            "pans and is protected as a nature reserve and a Natura 2000 site.",
-            19, BODY)],
-          [("Meadows of the seagrasses ", 21, BODY),
-           ("Posidonia oceanica", 21, BODY, False, True),
-           (" and ", 21, BODY), ("Cymodocea nodosa", 21, BODY, False, True),
-           (" cover most of its floor. Satellite monitoring by Maltese and "
-            "co-authors (2025) records a reduction of about 75% in the extent of "
-            "the Posidonia atolls and reefs of the lagoon between 2003 and 2024.",
-            19, BODY)],
-          [("Within the Interreg VI-A Italia–Malta project WETWISE, the "
-            "Dipartimento di Ingegneria of the Università degli Studi di Palermo "
-            "is building a digital twin of the lagoon, a numerical model kept in "
-            "step with field measurements and run every day to forecast its water "
-            "level, currents and waves.", 21, BODY)]],
+    loc = picture(slide, locator_map(), x, y, h=ih)
+    lw = loc.width / 360000
+    loc.left = Cm(x + w - sgw - 0.5 - lw)
+    tw = w - sgw - lw - 1.4
+    text(slide, x, y - 0.1, tw, ih,
+         [[("The Stagnone di Marsala, at the western tip of Sicily, is a shallow "
+            "lagoon of about 20 km² around the island of Mozia, protected as a "
+            "nature reserve and a Natura 2000 site.", 19, BODY)],
+          [("Meadows of the seagrasses ", 19, BODY),
+           ("Posidonia oceanica", 19, BODY, False, True),
+           (" and ", 19, BODY), ("Cymodocea nodosa", 19, BODY, False, True),
+           (" cover most of its floor.", 19, BODY)]],
          space_after=10, line=1.0)
-    facts = [("20 km²", "lagoon area"), ("~1 m", "mean depth"),
-             ("35", "GPS drifters, July 2025"), ("daily", "forecasts since 27 Nov 2026")]
-    fw = (tw - 0.8) / 2
-    for i, (big, lab) in enumerate(facts):
-        fx = x + (i % 2) * (fw + 0.8)
-        fy = y + 12.9 + (i // 2) * 5.0
-        box(slide, fx, fy, fw, 4.4, MIST, line=EDGE, shape=MSO_SHAPE.ROUNDED_RECTANGLE,
-            radius=0.08)
-        text(slide, fx, fy + 0.45, fw, 2.2, [(big, 46, DEEP, True, False, HEAD)],
-             align=PP_ALIGN.CENTER)
-        text(slide, fx + 0.4, fy + 2.85, fw - 0.8, 1.3, [(lab, 19, BODY)],
-             align=PP_ALIGN.CENTER)
-    ly = y + sg_h + 0.3
+    ly = y + ih - 2.75
+    text(slide, x, ly, tw, 0.9,
+         [("Seabed classes, right, mapped from PlanetScope images (2023)", 15,
+           MUTED, False, True)], line=0.95)
     for i, (lab, col) in enumerate((("Posidonia", RGBColor(0x1B, 0x7A, 0x52)),
                                     ("Cymodocea", RGBColor(0x7F, 0xC9, 0xA0)),
                                     ("sand", RGBColor(0xE3, 0xD3, 0xA8)),
                                     ("rock", RGBColor(0x9D, 0x9A, 0x94)))):
-        cx = x + w - sgw + (i % 2) * 4.6
-        cy = ly + (i // 2) * 0.8
+        cx = x + (i % 2) * 5.6
+        cy = ly + 1.15 + (i // 2) * 0.85
         box(slide, cx, cy + 0.12, 0.5, 0.5, col)
-        text(slide, cx + 0.7, cy, 3.8, 0.8, [(lab, 16, BODY, False, i < 2)])
-    text(slide, x + w - sgw, ly + 1.7, sgw, 1.6,
-         [("Seabed of the lagoon mapped from PlanetScope satellite images "
-           "(August 2023).", 15, MUTED, False, True)], line=0.95)
-    yd = y1 - 1.3 - 4.4
-    text(slide, x, yd, w, 1.0, [("How the digital twin works", 24, NAVY, True,
-                                 False, HEAD)])
-    loop_diagram(slide, x, yd + 1.3, w)
+        text(slide, cx + 0.7, cy, 4.6, 0.8, [(lab, 17, BODY, False, i < 2)])
+    yd = y + ih + 0.8
+    section(slide, yd, "The digital twin", x=x, w=w)
+    yy = yd + 2.3
+    cw = 8.4
+    sw = w - cw - 0.6
+    shot = picture(slide, A / "portal_wetwise_2026-12.png", x, yy, w=sw)
+    sh = shot.height / 360000
+    chain(slide, x + sw + 0.6, yy, cw, sh)
+    text(slide, x, yy + sh + 0.2, sw, 1.4,
+         [("WetWise portal with the July 2025 hindcast, showing water level and "
+           "surface currents over the lagoon and the record of the northern inlet "
+           "gauge against the model.", 15, MUTED, False, True)], line=0.95)
+    return yy + sh + 1.4
 
 
 CARDS = [
@@ -181,25 +175,18 @@ def operations(slide, y0):
     section(slide, y0, "From research to a daily service")
     y = y0 + 2.3
     q = 4.3
-    ph = 4.3
     qx = W - M - q
-    pwid = ph * 1254 / 846
-    px = qx - 0.6 - pwid
-    tw = px - 0.9 - M
-    text(slide, M, y - 0.05, tw, 5.4,
+    text(slide, M, y - 0.05, qx - 1.0 - M, q,
          [[("Every day the model runs automatically with the latest sea forecast of "
             "the Copernicus Marine Service and a high-resolution weather forecast, "
             "and publishes two days of water level, currents and waves on the "
-            "WetWise portal.", 19, BODY)],
+            "WetWise portal (QR code).", 19, BODY)],
           [("The same tools serve studies of how long the lagoon takes to renew "
             "its water (about 30 to 45 days), of the origin of turbid water, and "
             "the extension of the approach to the harbours of Valletta, Malta.",
             19, BODY)]],
          space_after=8, line=0.98)
-    picture(slide, A / "portal_map.png", px, y, h=ph)
     picture(slide, A / "qr_portal.png", qx, y, w=q)
-    text(slide, qx - 0.4, y + q + 0.1, q + 0.8, 0.8,
-         [("WetWise portal", 15, MUTED, False, True)], align=PP_ALIGN.CENTER)
 
 
 def main():
@@ -211,12 +198,12 @@ def main():
     header(slide, lay)
     y0 = 16.2
     hh = hero(slide, y0)
-    right_column(slide, M + HERO_W + 1.2, y0, W - 2 * M - HERO_W - 1.2, y0 + hh)
-    yb = results(slide, y0 + hh + 0.8)
+    yr = right_column(slide, M + HERO_W + 1.2, y0, W - 2 * M - HERO_W - 1.2, y0 + hh)
+    yb = results(slide, max(y0 + hh, yr) + 0.8)
     operations(slide, yb + 0.8)
     base.footer(slide, lay)
     prs.save(str(OUT))
-    print(OUT, f"hero ends at {y0 + hh:.1f} cm, results end at {yb:.1f} cm")
+    print(OUT, f"hero ends at {y0 + hh:.1f} cm, right column at {yr:.1f} cm, results end at {yb:.1f} cm")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,13 @@ Input
 
 Output
     docs/poster/assets/hero_currents.png
+
+Another instant and output name can be given, as for the general-audience
+poster, which uses 6 July 2025 00:30 from the run restarted on 2 July:
+    python figure_poster_hero.py data/processed/poster_hero_wv_0706.npz hero_currents_0706.png 0.10
+The optional third argument fixes the top of the colour scale (m/s).
 """
+import sys
 from pathlib import Path
 
 import matplotlib.patheffects as pe
@@ -25,7 +31,8 @@ from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 S2 = ROOT / "data/raw/satellite/s2_cogs_july2025/S2C_33STB_20250708_0_L2A_B0{}.tif"
-OUT = ROOT / "docs/poster/assets/hero_currents.png"
+NPZ = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "data/processed/poster_hero_wv.npz")
+OUT = ROOT / "docs/poster/assets" / (sys.argv[2] if len(sys.argv) > 2 else "hero_currents.png")
 
 LON = (12.408, 12.482)
 LAT = (37.826, 37.912)
@@ -63,7 +70,7 @@ def s2_rgb(b):
 def main():
     b = bounds_utm()
     rgb = s2_rgb(b)
-    d = np.load(ROOT / "data/processed/poster_hero_wv.npz")
+    d = np.load(NPZ)
     fx, fy = to_utm.transform(d["x"], d["y"])
     wet = d["mesh2d_waterdepth"] > 0.05
     fx, fy, u, v = fx[wet], fy[wet], d["u"][wet], d["v"][wet]
@@ -86,7 +93,7 @@ def main():
               interpolation="bicubic")
     cmap = LinearSegmentedColormap.from_list(
         "hero", ["#8fd8f0", "#f4f1a6", "#ffc23d", "#ff7a3d"])
-    smax = np.nanpercentile(S, 99)
+    smax = float(sys.argv[3]) if len(sys.argv) > 3 else np.nanpercentile(S, 99)
     lw = 0.5 + 2.4 * np.clip(S / smax, 0, 1)
     sp = ax.streamplot(gx, gy, U, V, density=4.2, color=S, cmap=cmap,
                        norm=plt.Normalize(0, smax), linewidth=lw, arrowsize=0.7,
@@ -112,7 +119,8 @@ def main():
     cax = ax.inset_axes([0.06, 0.22, 0.30, 0.016])
     cb = fig.colorbar(sp.lines, cax=cax, orientation="horizontal")
     cb.outline.set_visible(False)
-    cb.set_ticks([0, 0.1, 0.2, 0.3])
+    step = 0.1 if smax > 0.25 else 0.05
+    cb.set_ticks(np.arange(0, smax + 1e-9, step))
     cax.tick_params(colors="white", labelsize=15, length=0, pad=6)
     cb.set_label("surface speed (m/s)", color="white", fontsize=16, labelpad=8)
     cax.xaxis.set_label_position("top")
