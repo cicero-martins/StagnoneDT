@@ -3,7 +3,7 @@
 The funding strip and the partner logos are lifted from that poster, so that
 the institutional elements stay identical. Figures come from
 
-    scripts/figure_poster_hero.py      hero_currents.png
+    scripts/figure_poster_hero.py      hero_currents_0706_23.png
     scripts/figure_poster_results.py   res_*.png
 
 and the crops below. The QR code needs `segno` (generated once, kept in the
@@ -174,15 +174,16 @@ def header(slide, lay):
 
 
 def hero(slide, y0):
-    pic = picture(slide, A / "hero_currents.png", M, y0, w=HERO_W)
+    pic = picture(slide, A / "hero_currents_0706_23.png", M, y0, w=HERO_W)
     h = pic.height / 360000
-    cap = box(slide, M + 0.5, y0 + 0.5, 7.8, 7.4, NAVY)
+    cap = box(slide, M + 0.5, y0 + 0.5, 7.8, 8.6, NAVY)
     alpha(cap, 0.72)
-    text(slide, M + 1.0, y0 + 0.9, 6.8, 6.8,
+    text(slide, M + 1.0, y0 + 0.9, 6.8, 8.0,
          [[("Surface currents", 22, WHITE, True)],
-          [("9 July 2025, 00:30 UTC, under north-westerly wind. D-Flow FM coupled "
-            "with SWAN and the seagrass canopy, over Sentinel-2 imagery of "
-            "8 July 2025 (modified Copernicus Sentinel data).", 17,
+          [("6 July 2025, 23:00 UTC, under wind of about 1 m/s. Speed in the "
+            "lagoon (colour) and flow direction (white lines) from D-Flow FM "
+            "coupled with SWAN and the seagrass canopy, over Sentinel-2 imagery "
+            "of 8 July 2025 (modified Copernicus Sentinel data).", 17,
             RGBColor(0xE6, 0xEE, 0xF4))]], space_after=4, line=0.95)
     return h
 
