@@ -11,6 +11,7 @@ assets folder).
 
 Output: docs/poster/wetwise_poster_stagnone_2026.pptx
 """
+import io
 import json
 from pathlib import Path
 
@@ -60,8 +61,13 @@ def prepare_assets():
         lay = {}
         for sh in src.slides[0].shapes:
             if sh.shape_type == 13 and (sh.name == "Immagine 1" or sh.top / 360000 > 76):
-                fn = f"logo_{sh.name.split()[-1]}.{sh.image.ext}"
-                (A / fn).write_bytes(sh.image.blob)
+                fn = f"logo_{sh.name.split()[-1]}.png"
+                im = Image.open(io.BytesIO(sh.image.blob))
+                w, h = im.size
+                # the source poster crops some logos in place, apply the crop
+                im.crop((round(sh.crop_left * w), round(sh.crop_top * h),
+                         round((1 - sh.crop_right) * w),
+                         round((1 - sh.crop_bottom) * h))).save(A / fn)
                 lay[fn] = [round(v / 360000, 3) for v in (sh.left, sh.top, sh.width, sh.height)]
         lay_f.write_text(json.dumps(lay, indent=1))
     if not (A / "portal_map.png").exists():
@@ -152,7 +158,7 @@ def section(slide, y, title, x=M, w=W - 2 * M):
 def header(slide, lay):
     for fn, (x, y, w, h) in lay.items():
         if fn == "logo_1.png":
-            picture(slide, A / fn, x, y, w, h)
+            logo(slide, fn, x, y, w, h)
     box(slide, 0, 6.8, W, 8.6, NAVY)
     text(slide, M, 7.35, W - 2 * M, 4.6,
          [("Seagrass canopy drag as the first-order control of surface transport "
@@ -320,11 +326,20 @@ def operations(slide, y0):
          [("WetWise portal", 15, MUTED, False, True)], align=PP_ALIGN.CENTER)
 
 
+def logo(slide, fn, x, y, w, h):
+    """Logo fitted inside its box of the source poster, aspect preserved."""
+    iw, ih = Image.open(A / fn).size
+    if iw / ih > w / h:
+        picture(slide, A / fn, x, y + (h - w * ih / iw) / 2, w=w)
+    else:
+        picture(slide, A / fn, x + (w - h * iw / ih) / 2, y, h=h)
+
+
 def footer(slide, lay):
     box(slide, 0, 76.0, W, 0.08, EDGE)
     for fn, (x, y, w, h) in lay.items():
         if fn != "logo_1.png":
-            picture(slide, A / fn, x, y, w, h)
+            logo(slide, fn, x, y, w, h)
 
 
 def main():
