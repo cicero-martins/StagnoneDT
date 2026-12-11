@@ -3,7 +3,7 @@
 Companion of build_poster_wetwise_2026.py (technical version), whose helpers,
 palette, funding strip and partner logos it reuses. The result panels come from scripts/figure_poster_general.py and the text
 addresses readers outside coastal engineering. The hero shows 6 July 2025
-00:30 (hero_currents_0706.png, see figure_poster_hero.py), and the portal
+23:00 (hero_currents_0706_23.png, see figure_poster_hero.py), and the portal
 screenshot is portal_wetwise_2026-12.png.
 
 Output: docs/poster/wetwise_poster_stagnone_2026_general.pptx
@@ -45,15 +45,16 @@ def header(slide, lay):
 
 
 def hero(slide, y0):
-    pic = picture(slide, A / "hero_currents_0706.png", M, y0, w=HERO_W)
-    cap = box(slide, M + 0.5, y0 + 0.5, 8.4, 8.4, NAVY)
+    pic = picture(slide, A / "hero_currents_0706_23.png", M, y0, w=HERO_W)
+    cap = box(slide, M + 0.5, y0 + 0.5, 8.4, 9.2, NAVY)
     alpha(cap, 0.72)
-    text(slide, M + 1.0, y0 + 0.9, 7.4, 8.0,
+    text(slide, M + 1.0, y0 + 0.9, 7.4, 8.6,
          [[("Currents at the surface", 22, WHITE, True)],
-          [("Computed by the model for the night of 6 July 2025, under a light "
-            "northerly wind, over a Sentinel-2 satellite image of the lagoon "
-            "(modified Copernicus Sentinel data). Inside the lagoon the flow "
-            "breaks into eddies around Mozia and along Isola Grande.", 17, PALE)]],
+          [("Computed by the model for 6 July 2025 at 23:00 UTC, under a light "
+            "wind, over a Sentinel-2 satellite image (modified Copernicus "
+            "Sentinel data). Colour gives the speed inside the lagoon and white "
+            "lines the direction of the flow, which turns around Mozia and "
+            "speeds up between Isola Grande and the mainland.", 17, PALE)]],
          space_after=4, line=0.95)
     return pic.height / 360000
 
