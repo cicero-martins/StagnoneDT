@@ -308,7 +308,9 @@ def operations(slide, y0):
     q = 5.0
     ph = 5.9
     qx = W - M - q
-    px = qx - 0.5 - ph * 1254 / 846
+    shot = A / "portal_wetwise_2026-12.png"
+    iw, ih = Image.open(shot).size
+    px = qx - 0.5 - ph * iw / ih
     tx = M + 18.4
     text(slide, tx, y - 0.1, px - 0.7 - tx, 6.2,
          [[("A daily cycle, forced by the CMEMS Mediterranean forecast and a "
@@ -321,7 +323,7 @@ def operations(slide, y0):
             "the sources of turbidity events and the transfer of the chain to the "
             "harbours of Valletta, Malta.", 17, BODY)]],
          space_after=5, line=0.96)
-    picture(slide, A / "portal_map.png", px, y, h=ph)
+    picture(slide, shot, px, y, h=ph)
     picture(slide, A / "qr_portal.png", qx, y, w=q)
     text(slide, qx, y + q + 0.15, q, 0.8,
          [("WetWise portal", 15, MUTED, False, True)], align=PP_ALIGN.CENTER)
