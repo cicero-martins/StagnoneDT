@@ -69,9 +69,10 @@ def fig_drifter(w_cm=17.0, h_cm=8.4, dep=2):
     cy = (la.min() + la.max()) / 2
     asp = 1.0 / np.cos(np.radians(cy))
     cx = (lo.min() + lo.max()) / 2
-    half_x = (lo.max() - lo.min()) / 2 * 1.14
+    half_x = (lo.max() - lo.min()) / 2 * 1.24
     half_y = half_x / asp * h_cm / w_cm
-    cy += 0.10 * half_y
+    # the tracks sit low in the frame, leaving the top band to the legend
+    cy += 0.24 * half_y
 
     fig = plt.figure(figsize=cm(w_cm, h_cm), dpi=300)
     ax = fig.add_axes([0, 0, 1, 1])
@@ -93,23 +94,23 @@ def fig_drifter(w_cm=17.0, h_cm=8.4, dep=2):
             mew=2.6, zorder=9)
     ax.text(o.lon.iloc[0] + 0.03 * half_x, o.lat.iloc[0] - 0.08 * half_y, "release", ha="left",
             va="top", fontsize=FS - 1, color=INK, zorder=9)
-    ax.text(12.4675, 37.8665, "Mozia", ha="center", va="center", fontsize=FS - 1,
+    ax.text(12.4675, max(37.8665, cy - 0.72 * half_y), "Mozia", ha="center", va="center", fontsize=FS - 1,
             color="#6b6a66", fontstyle="italic", zorder=3)
     hours = (t1 - t0).total_seconds() / 3600
     ax.text(0.98, 0.04, f"{hours:.1f} hours, 9 July 2025", transform=ax.transAxes,
             ha="right", va="bottom", fontsize=FS - 1, color=INK)
-    # 500 m scale bar, upper left
+    # 500 m scale bar, upper left below the legend
     x0 = cx - half_x * 0.92
-    y0 = cy + half_y * 0.80
+    y0 = cy + half_y * 0.56
     dlon = 500.0 / (111320.0 * np.cos(np.radians(cy)))
     ax.plot([x0, x0 + dlon], [y0, y0], color=INK, lw=3, solid_capstyle="butt")
     ax.text(x0 + dlon / 2, y0 + 0.04 * half_y, "500 m", ha="center", va="bottom",
             fontsize=FS - 2, color=INK)
     handles = [Line2D([], [], color=INK, lw=4.2, label="observed drifter")]
     handles += [Line2D([], [], color=c, lw=3.6, label=lab) for _, lab, c in members]
-    ax.legend(handles=handles, loc="upper right", frameon=True, framealpha=0.9,
-              edgecolor="none", fontsize=FS - 2, handlelength=1.6,
-              borderaxespad=0.5)
+    ax.legend(handles=handles, loc="upper center", ncol=3, frameon=False,
+              fontsize=FS - 3, handlelength=1.2, columnspacing=1.0,
+              handletextpad=0.5, borderaxespad=0.3)
     ax.set_xlim(cx - half_x, cx + half_x)
     ax.set_ylim(cy - half_y, cy + half_y)
     ax.set_xticks([])
