@@ -13,14 +13,19 @@
 #       salinity of the sea (the 42 psu lagoon samples are removed);
 #     waqInterval 1800 s, the hydrodynamics for the D-WAQ releases.
 #   The online lagoon_tracer marks the lagoon water at the start.
-# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter setup|launch
+#   summer_bare is the summer case over the bare bed, with the [veg] module off
+#   (Vegetationmodelnr 0) and without the stem fields, all else equal.
+# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter|summer_bare setup|launch
 set -euo pipefail
+BARE=0
 case "${1:-}" in
   summer) CASE_NAME=veg_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
           T0=2025-06-08; T1=2025-09-15 ;;
+  summer_bare) CASE_NAME=bare_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
+          T0=2025-06-08; T1=2025-09-15; BARE=1 ;;
   winter) CASE_NAME=veg_winter_1108_0115; NEW=20251107to20260117; D0=2025-11-07
           T0=2025-11-08; T1=2026-01-15 ;;
-  *) echo "usage: $0 summer|winter setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare setup|launch"; exit 1 ;;
 esac
 SRC=/storage/ciceromartinsjr/StagnoneDT/renewal/veg_ic3d_nudgesea_0701_0710
 CASE=/storage/ciceromartinsjr/StagnoneDT/renewal/$CASE_NAME
@@ -50,6 +55,17 @@ case "${2:-}" in
     n_src=$(grep -c '^\[' "$SRC/initialFields.ini" || true)
     n_new=$(grep -c '^\[' "$CASE/initialFields.ini" || true)
     [[ $n_new == $((n_src - 1)) ]] || { echo "initialFields.ini: $n_new blocks from $n_src, expected one less"; exit 3; }
+    if [[ $BARE == 1 ]]; then
+      # the canopy off: no vegetation model and no stem height, density or diameter
+      awk 'function flush() { if (b != "" && b !~ /dataFile *= *veg_stem/) printf "%s", b; b = "" }
+           /^\[/ { flush() } { b = b $0 "\n" } END { flush() }' "$CASE/initialFields.ini" > "$CASE/initialFields.tmp"
+      mv "$CASE/initialFields.tmp" "$CASE/initialFields.ini"
+      n_bare=$(grep -c '^\[' "$CASE/initialFields.ini" || true)
+      [[ $n_bare == $((n_new - 3)) ]] || { echo "initialFields.ini: $n_bare blocks, expected three stem blocks less"; exit 3; }
+      sed -i -E 's/^(Vegetationmodelnr *= *)[0-9]+/\10/' "$CASE/Stagnone_dxy01_15m.mdu"
+      grep -q '^Vegetationmodelnr *= *0' "$CASE/Stagnone_dxy01_15m.mdu" || { echo "Vegetationmodelnr not set to 0"; exit 3; }
+      if grep -q 'veg_stem' "$CASE/initialFields.ini"; then echo "stem fields still in initialFields.ini"; exit 3; fi
+    fi
     sed -i -E \
         -e "s/^(startDateTime *= *)[0-9]+/\1${T0//-/}000000/" \
         -e "s/^(stopDateTime *= *)[0-9]+/\1${T1//-/}000000/" \
@@ -83,5 +99,5 @@ case "${2:-}" in
     echo "launched $CASE, pid $!"
     disown
     ;;
-  *) echo "usage: $0 summer|winter setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare setup|launch"; exit 1 ;;
 esac
