@@ -128,9 +128,14 @@ def cmems(raw, f0, f1):
                                 end_datetime=f'{f1:%Y-%m-%d}T00:00:00',
                                 output_directory=str(raw), output_filename=out.name,
                                 **BBOX, **kw, **auth)
-        t = pd.to_datetime(xr.open_dataset(out).time.values)
+        with xr.open_dataset(out) as ds:
+            t = pd.to_datetime(ds.time.values)
         print(f'{out.name}: {t[0]} to {t[-1]}', flush=True)
-        if t[0] > f0 or t[-1] < f1 - pd.Timedelta('1D'):
+        # the bc step needs the window up to f1 itself; a short file is removed so
+        # that the retry downloads it again (on 13 Dec 2026 zos came back ending
+        # at 23:45 of the day before f1, and every retry reused that file)
+        if t[0] > f0 or t[-1] < f1:
+            out.unlink()
             sys.exit(f'{var} does not cover {f0} to {f1}')
     out = raw / f'cmems_waves_{f0:%Y-%m-%d}_{f1:%Y-%m-%d}.nc'
     if not out.exists():
