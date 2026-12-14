@@ -9,17 +9,21 @@ ECMWF IFS (ICON-2I from 8 December).
 
 C. Nasello (University of Palermo) provided the record of the Altavilla Est
 station, on the eastern shore of the lagoon, for 24 November to 6 December
-2026: water level every minute, and wind every 10 minutes at 2 m above ground
+2026: water level every minute, and wind every 10 minutes at 3 m above ground
 at Altavilla Est and at Mulino. The cycles are compared with this record over
 26 November to 5 December. The gauge has no datum in common with the model, so
 water levels are compared as anomalies about the mean of each series.
 
 ## Wind
 
-The wind forcing at Altavilla Est has a mean speed within 2 % of the station
-anemometer, a correlation of speed of 0.76 and a mean direction difference of
-−4° on the analysis days. The first and second forecast days give the same
-values to within 0.03 in correlation and 5° in direction.
+The 10 m wind forcing at Altavilla Est has a mean speed within 2 % of the
+station anemometer at 3 m, a correlation of speed of 0.76 and a mean direction
+difference of −4° on the analysis days. The first and second forecast days give
+the same values to within 0.03 in correlation and 5° in direction. Reduced to
+10 m with the logarithmic profile of the July 2025 hindcasts (roughness length
+1 mm, factor 1.15), the station wind exceeds the forcing by about 13 %, a
+deficit of the same sign as that of ERA5 against the lagoon stations in July
+2025 (−1.0 m/s).
 
 ## Water level of the operational cycles
 
@@ -84,15 +88,17 @@ to five days of record.
 
 ## Open points
 
-- The effect of the setting on the July 2025 hindcasts has not been measured.
-  Summer pressure varies less than in this window.
+- In the July 2025 hindcasts the pressure ranged from 1009 to 1019 hPa and the
+  inverse barometer had a subtidal standard deviation of 2.4 cm, against
+  6.0 cm in this window. At the Marettimo gauge `zos` alone gives an RMSE of
+  1.2 cm and `zos` with the inverse barometer 2.0 cm, so the effect on those
+  runs is bounded at about 2 cm (`scripts/test_pavbnd_jul2025.py`).
 - Offshore, `zos` has half the subtidal standard deviation of the Pantelleria
   gauge (2.7 against 5.2 cm), while inside the lagoon the rerun matches the
   gauge. This record does not separate local wind set-up from a deficit at the
   boundary.
-- The anemometer stands 2 m above ground and the forcing is the 10 m wind. A
-  logarithmic profile with a roughness length of 1 mm puts the 10 m wind about
-  20 % above the 2 m wind, so the forcing may be slow by up to that fraction.
+- The forecast wind, about 13 % below the station wind reduced to 10 m, is
+  validated for ICON-2I (from 8 December) with the next station record.
 - The cycles from 10 December are validated with the next station record.
 
 ## Reproduction

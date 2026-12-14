@@ -16,7 +16,7 @@ are compared as anomalies about their means over the common window, and the
 skill is the RMSE of the anomalies, the correlation and the ratio of standard
 deviations. The gauge (1 min) is averaged to the 10 min output of the model.
 
-Wind: the gauge is 2 m above ground, the forcing (windx, windy at the
+Wind: the gauge is 3 m above ground, the forcing (windx, windy at the
 station) is the 10 m wind of IFS open data, or of ICON-2I from the cycle of
 8 December. Speeds are compared as a ratio without height correction, the
 direction by the circular mean difference, weighted to records above 2 m/s.
@@ -122,7 +122,7 @@ def main():
     common = pd.concat([ref, o], axis=1).dropna().index
     ax[0].plot(o.index, 100 * (o - o.loc[common].mean()), 'k', lw=1, label='gauge')
     sp_o = wind_obs.speed.loc[T0:T1]
-    ax[1].plot(sp_o.index, sp_o, 'k', lw=1, label='gauge (2 m)')
+    ax[1].plot(sp_o.index, sp_o, 'k', lw=1, label='gauge (3 m)')
     dir_o = (np.degrees(np.arctan2(-wind_obs.u10, -wind_obs.v10)) % 360).loc[T0:T1]
     ax[2].plot(dir_o.index, dir_o, 'k.', ms=1.5, label='gauge')
     for (k, df), c in zip(leads.items(), ['C0', 'C1', 'C3']):

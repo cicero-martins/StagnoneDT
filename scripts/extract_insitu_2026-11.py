@@ -4,7 +4,7 @@ from data/raw/insitu/Livelli Vento nov-dic 2026.xlsx into UTC-indexed CSVs
 under data/processed/insitu_2026-11/.
 
 Source: C. Nasello (Universita di Palermo), sent 9 December 2026. Two sheets:
-  'Vento nov-dic'      wind at Altavilla Est and Mulino, 10 min, 2 m above ground
+  'Vento nov-dic'      wind at Altavilla Est and Mulino, 10 min, 3 m above ground
   'Livelli AE nov-dic' water level at Altavilla Est, 1 min
 
 Outputs, in the format of extract_insitu_2025-26.py so that readers of
@@ -17,7 +17,7 @@ Conventions carried over from the 2025-26 record:
   - 'CET solare' is CET without daylight saving, UTC+1 throughout; -1 h to UTC.
   - 'Vest' and 'Vnord' are the eastward and northward components of the wind
     vector, positive towards east and north.
-  - The wind is measured 2 m above ground. The column names u10/v10 follow
+  - The wind is measured 3 m above ground. The column names u10/v10 follow
     the 2025-26 files and do not imply a 10 m height; a comparison with 10 m
     model wind requires a height correction.
 """
