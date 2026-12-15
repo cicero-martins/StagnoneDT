@@ -12,7 +12,7 @@ west of Isola Lunga, after the first day.
 Runs on plain xarray next to the partitioned map output.
 
 Usage:
-    python diagnose_lagoon_throughflow.py <model dir> <tag> [--out <dir>]
+    python diagnose_lagoon_throughflow.py <model dir> <tag> [--out <dir>] [--window START END]
 """
 
 from __future__ import annotations
@@ -37,6 +37,9 @@ def main(argv=None) -> int:
     ap.add_argument("src", type=Path)
     ap.add_argument("tag")
     ap.add_argument("--out", type=Path, default=ROOT / "outputs" / "renewal")
+    ap.add_argument("--window", nargs=2, metavar=("START", "END"),
+                    help="read only the records between two dates, the first day of the window "
+                         "being left out as for the whole run")
     args = ap.parse_args(argv)
     out = args.out / args.tag
     out.mkdir(parents=True, exist_ok=True)
@@ -46,6 +49,8 @@ def main(argv=None) -> int:
     for f in sorted(glob.glob(str(args.src / "DFM_OUTPUT_*" / "*_0[0-9][0-9][0-9]_map.nc"))):
         p = int(Path(f).name.split("_")[-2])
         with xr.open_dataset(f) as ds:
+            if args.window:
+                ds = ds.sel(time=slice(*args.window))
             times = ds.time.values
             own = ds.mesh2d_flowelem_domain.values == p
             x, y = ds.mesh2d_face_x.values, ds.mesh2d_face_y.values
