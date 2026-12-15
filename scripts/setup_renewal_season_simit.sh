@@ -15,7 +15,9 @@
 #   The online lagoon_tracer marks the lagoon water at the start.
 #   summer_bare is the summer case over the bare bed, with the [veg] module off
 #   (Vegetationmodelnr 0) and without the stem fields, all else equal.
-# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter|summer_bare setup|launch
+#   july_seaic repeats the nine days of the source case from 1 July with the lagoon
+#   at the CMEMS profiles instead of 42 psu, its forcing copied from the source.
+# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter|summer_bare|july_seaic setup|launch
 set -euo pipefail
 BARE=0
 case "${1:-}" in
@@ -23,9 +25,11 @@ case "${1:-}" in
           T0=2025-06-08; T1=2025-09-15 ;;
   summer_bare) CASE_NAME=bare_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
           T0=2025-06-08; T1=2025-09-15; BARE=1 ;;
+  july_seaic) CASE_NAME=veg_seaic_0701_0710; NEW=20250701to20250710; D0=2025-07-01
+          T0=2025-07-01; T1=2025-07-10 ;;
   winter) CASE_NAME=veg_winter_1108_0115; NEW=20251107to20260117; D0=2025-11-07
           T0=2025-11-08; T1=2026-01-15 ;;
-  *) echo "usage: $0 summer|winter|summer_bare setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare|july_seaic setup|launch"; exit 1 ;;
 esac
 SRC=/storage/ciceromartinsjr/StagnoneDT/renewal/veg_ic3d_nudgesea_0701_0710
 CASE=/storage/ciceromartinsjr/StagnoneDT/renewal/$CASE_NAME
@@ -76,7 +80,7 @@ case "${2:-}" in
         | sed -E 's/^[^=]*=\s*//; s/\s.*$//'; grep -hE '^\s*dataFile\s*=' initialFields.ini | awk '{print $3}'; } \
         | tr -d '\r' | sort -u | while read -r f; do [[ -f "$f" ]] || echo "$f"; done)
     [[ -z "$missing" ]] || { echo "missing: $missing"; exit 3; }
-    grep -n "$OLD\|2025-07-01" "$CASE"/*.ext && { echo "old window still referenced"; exit 3; }
+    if [[ $NEW != "$OLD" ]] && grep -n "$OLD\|2025-07-01" "$CASE"/*.ext; then echo "old window still referenced"; exit 3; fi
     if grep -q 'ic3d_lagoon' "$CASE/initialFields.ini"; then echo "lagoon samples still in initialFields.ini"; exit 3; fi
     grep -H -E '^(refDate|startDateTime|stopDateTime|tStop|waqInterval|mapInterval|rstInterval|maxVelocity) ' "$CASE/Stagnone_dxy01_15m.mdu"
     grep -E '^\s*(\[|quantity|dataFile\s*=)' "$CASE/initialFields.ini"
@@ -99,5 +103,5 @@ case "${2:-}" in
     echo "launched $CASE, pid $!"
     disown
     ;;
-  *) echo "usage: $0 summer|winter|summer_bare setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare|july_seaic setup|launch"; exit 1 ;;
 esac
