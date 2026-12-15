@@ -22,8 +22,13 @@ Writes
         column by D-WAQ for the same release, from the frames written every
         12 hours by renewal_waq_member.py --frame-hours 12
 
+    figures/renewal_seasonal_retention.png  with retention, the days of the first 30
+        spent inside the lagoon and the basin of release by seeded column
+    figures/renewal_summer_bare.png  with bare, the summer releases under the canopy
+        and over the bare bed, the throughflow and the salinity of the lagoon
+
 Usage:
-    python figure_lagoon_renewal_seasonal.py summer|winter [--gif]
+    python figure_lagoon_renewal_seasonal.py summer|winter [--gif] | retention | bare
 """
 
 from __future__ import annotations
@@ -357,10 +362,91 @@ def retention_map(days: float = RETENTION_DAYS) -> None:
         print(s, m.groupby("basin")[["lagoon", "own"]].describe(percentiles=[0.1, 0.5, 0.9]).round(1).T)
 
 
+def bare_comparison(bare: str = "bare_summer_0608_0915") -> None:
+    """Summer case under the canopy against the same case over the bare bed, release by
+    release, with the throughflow at the northern mouth and the salinity of the lagoon."""
+    cases = {"canopy": CASES["summer"][0], "bare bed": bare}
+    rel, thr, salt = {}, {}, {}
+    for lab, case in cases.items():
+        d = ROOT / "outputs" / "renewal" / case
+        rel[lab] = {pd.Timestamp(f.stem.split("_")[1]): pd.read_csv(f, index_col=0, parse_dates=True)
+                    for f in sorted(d.glob("waq_*_remaining.csv"))}
+        q = pd.read_csv(d / "throughflow.csv", index_col=0, parse_dates=True)
+        thr[lab] = q[q.index >= q.index[0] + pd.Timedelta(days=1)]
+        salt[lab] = pd.read_csv(d / "salt_daily.csv", index_col=0, parse_dates=True)
+
+    rows = []
+    for lab in cases:
+        for t0, r in rel[lab].items():
+            day = (r.index - t0) / pd.Timedelta(days=1)
+            s = summary(r.lagoon)
+            below = np.flatnonzero(r.lagoon.values < 0.05)
+            w = thr[lab][(thr[lab].index >= t0) & (thr[lab].index < t0 + pd.Timedelta(days=30))]
+            rows.append({"case": lab, "release": t0.date(),
+                         "r10": float(np.interp(10, day, r.lagoon.values)),
+                         "r30": float(np.interp(30, day, r.lagoon.values)),
+                         "tau": s["tau_days"],
+                         "theta_ext": s["theta_truncated_days"] + s["r_end"] * s["tau_fit_days"],
+                         "t95_measured": day[below[0]] if below.size else np.nan,
+                         "Q_north_30d": w["sea->N"].mean(),
+                         **{f"tau_{b}": summary(r[b])["tau_days"] for b in BASINS.values()}})
+    tab = pd.DataFrame(rows)
+    with pd.option_context("display.width", 220):
+        print(tab.round(2).to_string(index=False))
+        print(tab.groupby("case").mean(numeric_only=True).round(2).T)
+    for lab in cases:
+        print(lab, "window mean throughflow (m3/s):", thr[lab].mean().round(2).to_dict(),
+              " std sea->N:", round(thr[lab]["sea->N"].std(), 1))
+
+    cmap = plt.get_cmap("viridis")
+    dates = list(rel["canopy"])
+    col = {t0: cmap(i / max(len(dates) - 1, 1) * 0.9) for i, t0 in enumerate(dates)}
+    fig = plt.figure(figsize=(7.2, 7.0), constrained_layout=True)
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.3, 1])
+    a = fig.add_subplot(gs[0, :])
+    for lab, ls in (("canopy", "-"), ("bare bed", "--")):
+        for t0, r in rel[lab].items():
+            a.plot((r.index - t0) / pd.Timedelta(days=1), r.lagoon, color=col[t0], lw=1.1, ls=ls,
+                   label=t0.strftime("%d %b") if lab == "canopy" else None)
+    a.plot([], [], color=MUTED, ls="-", label="canopy"); a.plot([], [], color=MUTED, ls="--", label="bare bed")
+    a.axhline(np.exp(-1), color=MUTED, ls=":", lw=0.8)
+    a.set_ylim(0, 1.02); a.set_xlim(0, None)
+    a.set_xlabel("days since release"); a.set_ylabel("remaining fraction")
+    a.set_title("(a) lagoon, by release, under the canopy (solid) and over the bare bed (dashed)", loc="left")
+    a.legend(loc="upper right", fontsize=7, ncol=3, title="release", title_fontsize=7)
+
+    tone = {"canopy": INK, "bare bed": "#c0392b"}
+    b = fig.add_subplot(gs[1, 0])
+    for lab in cases:
+        qd = thr[lab]["sea->N"].resample("1D").mean()
+        b.plot(qd.index, qd.values, color=tone[lab], lw=1.0, label=lab)
+    b.axhline(0, color=MUTED, lw=0.6)
+    b.set_ylabel("inflow at the northern mouth (m³/s)")
+    b.xaxis.set_major_locator(mdates.MonthLocator())
+    b.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    b.set_title("(b) daily mean throughflow", loc="left"); b.legend(fontsize=7)
+
+    c = fig.add_subplot(gs[1, 1])
+    for lab in cases:
+        c.plot(salt[lab].index, salt[lab].lagoon, color=tone[lab], lw=1.3, label=f"{lab}, lagoon")
+        c.plot(salt[lab].index, salt[lab].central, color=tone[lab], lw=0.8, ls=":",
+               label=f"{lab}, central basin")
+    c.set_ylabel("volume-weighted salinity")
+    c.xaxis.set_major_locator(mdates.MonthLocator())
+    c.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
+    c.set_title("(c) salinity of the lagoon", loc="left"); c.legend(fontsize=7)
+    out = FIG / "renewal_summer_bare.png"
+    fig.savefig(out, dpi=200)
+    print(out)
+
+
 if __name__ == "__main__":
     s = sys.argv[1] if len(sys.argv) > 1 else "summer"
     if s == "retention":
         retention_map()
+        raise SystemExit(0)
+    if s == "bare":
+        bare_comparison()
         raise SystemExit(0)
     main(s)
     if "--gif" in sys.argv:
