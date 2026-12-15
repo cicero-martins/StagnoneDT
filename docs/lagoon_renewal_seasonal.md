@@ -161,7 +161,21 @@ In winter the wind is stronger on average but alternates between southerly to so
 
 Inside the lagoon, the sum of the four tracers weighted by segment volume rises steadily over the summer release of 15 June, to 1.03 after 20 days, 1.06 after 40 days and 1.09 after 90 days, with a 99th percentile of 1.13 at the end. Over the winter release of 5 December it stays within 1.00 to 1.02 for 35 days and reaches 1.06 on the last day. The largest departure in a single segment, 17 to 193, lies in sea faces of a few cubic metres that dry and wet again, whose mass is negligible.
 
-A loss of water by evaporation that the volumes carry and the flows do not would raise the concentrations in the same way, but the winter window, with a net gain of freshwater of 41 mm after 5 December, shows a rise of the sum as well, so the drift is not attributed to the surface freshwater flux. The flux limiter of scheme 24, which acts on each tracer separately and is not linear, is a candidate. A run with a single tracer uniform at 1 over the domain and on the boundary, on which the limiter does not act, would separate the transport scheme from an imbalance between volumes and flows. The remaining fractions are computed from the mass of the tracers and carry an uncertainty of the order of the drift, a few per cent over the first month and up to 9 per cent after three months, without change to the time scales at the precision of the tables.
+Two further D-WAQ runs of the summer case carry a single tracer, uniform at 1 over the domain on 15 June and at 1 on the open boundary, with scheme 24 and with scheme 15 (option `--uniform` of `scripts/build_renewal_waq.py`), and are compared with the salinity of the lagoon in FM divided by its value on 15 June, 37.38.
+
+| Date | Uniform tracer, scheme 15 | Uniform tracer, scheme 24 | Salinity over its value on 15 June |
+|---|---|---|---|
+| 28 June | 1.013 | 1.015 | 1.016 |
+| 18 July | 1.032 | 1.022 | 1.038 |
+| 7 August | 1.057 | 1.089 | 1.071 |
+| 27 August | 1.053 | 1.100 | 1.076 |
+| 6 September | 1.064 | 1.107 | 1.092 |
+
+*Values inside the lagoon weighted by segment volume, daily output of D-WAQ and salinity of the FM map output.*
+
+Over the whole domain the uniform tracer stays at 1.0000 with scheme 15 and within 1.002 of it with scheme 24. Inside the lagoon it rises with both schemes, and with scheme 15 no segment of the lagoon falls below 1 on any day, the first percentile staying between 1.000 and 1.006, so the gain is a concentration of the tracer where the water is retained and not an error spread over the grid. A tracer uniform at 1 at sea follows in the lagoon the equation of the salt box of Section 11, dc/dt = c E/h − (c − 1)/τ_s, since the volumes of the hydrodynamics carry the loss of water by evaporation while the dissolved mass stays, and it rises at the rate of the salinity, which lies between the two schemes from August onward. The drift of the summed tracers is therefore mostly the evaporative concentration of the summer lagoon. Scheme 24 adds to it departures in single segments, with a first percentile down to 0.89 and a 99th percentile of 1.15, from its limiter, which is not monotone in this setting. The winter release, whose sum stays within 1.00 to 1.02 for 35 days under a net gain of freshwater of 41 mm and reaches 1.06 on its last day, has no uniform run.
+
+The remaining fractions are computed from the mass of the tracers, which is the measure of a conservative dissolved substance released with the lagoon water. The volume of lagoon water still inside, taken as the tracer of the lagoon divided by the uniform tracer in each segment, is smaller by the evaporative concentration, by about 3 per cent at the 1/e crossing after a month and 6 to 10 per cent after three months, which shortens τ by about one day and leaves the tables otherwise unchanged at their precision.
 
 ## 8. Particles
 
@@ -259,7 +273,7 @@ Over the bare bed the salinity of the lagoon rises from 37.1 to 38.5 by 15 Septe
 
 ## 12. Matters open
 
-1. The drift of the summed tracers (Section 7) is to be traced by a D-WAQ run with a uniform tracer, and the fraction of the drift carried by the basin tracers rather than by the sea tracer is to be computed, since only the former biases r.
+1. The drift of the summed tracers in summer is the evaporative concentration of the lagoon (Section 7), and a uniform run of the winter case would show whether the rise of the sum on the last day of the winter release has another origin. The remaining fractions of the tables are read by mass, and their reading as volume of lagoon water, divided by the uniform tracer, is to be applied with scheme 15 to every release.
 2. The flushing time and the mixing efficiency of Umgiesser et al. (2014) require the outflow at the mouths over each window, which the throughflow diagnostic `diagnose_lagoon_throughflow.py` gives for the seasonal cases.
 3. The gradient of salinity of the summer run, highest at the centre of the lagoon and near the sea at both mouths (Section 3), is to be compared with the July survey of Mancuso et al. (2023), which found the highest salinity east of Mozia. The Atoll point of that survey is not among the stations of the model and is to be read from the map output.
 4. The summer run carries no precipitation, a choice that affects mainly September, after the releases.
