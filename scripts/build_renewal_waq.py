@@ -21,10 +21,16 @@ corrected with a locally varying implicitness, is of higher order at the same
 freedom from the Courant limit. The vertical dispersion is the eddy
 diffusivity of FM through the process VertDisp.
 
+With --uniform a single tracer cUNI replaces the four, at 1 everywhere at the
+start and on the open boundary. Volumes and flows that close the balance of
+water keep it at 1 under any scheme, so its departure from 1 measures the
+imbalance between them, apart from the flux limiter of scheme 24, which does
+not act on a uniform field.
+
 Usage:
     python build_renewal_waq.py <hyd file> <model dir> <run dir>
         [--start 2025/07/01-00:00:00] [--stop 2025/07/10-00:00:00]
-        [--step 0000500] [--output-step 0010000]
+        [--step 0000500] [--output-step 0010000] [--uniform]
 """
 
 from __future__ import annotations
@@ -76,7 +82,9 @@ def main(argv=None) -> int:
     ap.add_argument("--output-step", default="0010000", help="ddhhmmss")
     ap.add_argument("--scheme", default="15.70",
                     help="integration option; 24.70 is the local-theta flux-corrected scheme")
+    ap.add_argument("--uniform", action="store_true", help="one tracer at 1 everywhere and on the boundary")
     args = ap.parse_args(argv)
+    subst = ["cUNI"] if args.uniform else SUBSTANCES
 
     hyd = read_hyd(args.hyd)
     d = args.hyd.parent.resolve()
@@ -91,17 +99,19 @@ def main(argv=None) -> int:
     poi = np.fromfile(d / hyd["pointers-file"], dtype=np.int32).reshape(-1, 4)
     nbnd = int(-poi[:, :2].min()) if poi[:, :2].min() < 0 else 0
     print(f"{nseg} segments in {nlay} layers, {nq1} + {nq3} exchanges, {nbnd} boundary segments")
-    init = initial_fields(d / hyd["waqgeom-file"], args.model_dir, nlay)
+    init = (np.ones((1, nseg)) if args.uniform
+            else initial_fields(d / hyd["waqgeom-file"], args.model_dir, nlay))
 
     run = args.run_dir
     run.mkdir(parents=True, exist_ok=True)
     with open(run / "initials.inc", "w") as fh:
-        for name, v in zip(SUBSTANCES, init):
+        for name, v in zip(subst, init):
             fh.write(f"INITIALS\n'{name}'\nALL\nDATA\n{block(v)}\n")
     bnd_lines = "\n".join(f"'{i}' 'bnd{i}' 'sea'" for i in range(1, nbnd + 1))
-    bnd_data = ("ITEM\n'sea'\nCONCENTRATIONS\n" + " ".join(f"'{s}'" for s in SUBSTANCES)
-                + "\nDATA\n0.0 0.0 0.0 1.0\n") if nbnd else ""
-    subs = "\n".join(f"{i:4d}  '{s}'" for i, s in enumerate(SUBSTANCES, 1))
+    bnd_conc = "1.0" if args.uniform else "0.0 0.0 0.0 1.0"
+    bnd_data = ("ITEM\n'sea'\nCONCENTRATIONS\n" + " ".join(f"'{s}'" for s in subst)
+                + f"\nDATA\n{bnd_conc}\n") if nbnd else ""
+    subs = "\n".join(f"{i:4d}  '{s}'" for i, s in enumerate(subst, 1))
     # The z-layer declaration only for z-layer hydrodynamics. The sigma layers of
     # FM carry no z-layer keys in the .hyd, and with or without the declaration
     # the tracers of this case differ by less than 0.01.
@@ -122,7 +132,7 @@ def main(argv=None) -> int:
 '{hyd['hydrodynamic-file']}'
 'T0: {hyd['reference-time'][:4]}.{hyd['reference-time'][4:6]}.{hyd['reference-time'][6:8]} 00:00:00  (scu=       1s)'
 ;
- {len(SUBSTANCES)}  0    ; number of active and inactive substances
+ {len(subst)}  0    ; number of active and inactive substances
 {subs}
 ;
 #1 ; delimiter for the first block
