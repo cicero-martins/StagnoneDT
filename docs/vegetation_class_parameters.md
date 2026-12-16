@@ -40,8 +40,8 @@ The eleven classes of Maltese et al. (2025) are grouped below by the canopy they
 | Unvegetated, anaerobic | in the above | none | sand | in use |
 | Dead matte | not separated | none | matte relief | hypothesis |
 | *Cymodocea* | 5.2 | *Cymodocea* | sand | in use |
-| *Cymodocea* with *Caulerpa* | 12.2 | *Cymodocea* | *Caulerpa* | proposed |
-| *Posidonia* with *Caulerpa* | 22.8 | *Posidonia* | *Caulerpa* | proposed |
+| *Cymodocea* with *Caulerpa* | 12.2 | equivalent canopy of *Cymodocea* and *Caulerpa* (Section 3.3) | sand | proposed |
+| *Posidonia* with *Caulerpa* | 22.8 | equivalent canopy of *Posidonia* and *Caulerpa* (Section 3.3) | sand | proposed |
 | *Posidonia* with epiphytes | 17.0 | *Posidonia*, larger effective diameter | sand | hypothesis with sensitivity |
 | *Posidonia*, inner meadow | not separated | *Posidonia*, density of sector 5 | sand | proposed |
 | *Posidonia*, outer meadow | not separated | *Posidonia*, density of sector 2 | sand | proposed |
@@ -50,9 +50,21 @@ The eleven classes of Maltese et al. (2025) are grouped below by the canopy they
 
 *Shares of the digitized map in [planet2023_rf_v3](../data/processed/planet2023_rf_v3/), whose seven classes merge some of the eleven of the legend.*
 
-### 3.1 *Caulerpa prolifera* as roughness of the bed
+### 3.1 *Caulerpa prolifera*
 
-*C. prolifera* forms a low canopy of fronds on stolons, a few centimetres high, below the *Posidonia* and *Cymodocea* canopies with which it shares the mixed classes. With ten uniform sigma layers the bottom layer of a 1 m column is 0.10 m thick, so a canopy of that height lies within it and acts on the flow as a resistance of the bed rather than as a drag distributed over the column. The mixed classes therefore keep the seagrass canopy in `[veg]` and add the *Caulerpa* as a roughness height of the bed in the spatial friction field of the run, which FM applies at the bed independently of the canopy. Hendriks et al. (2010) compared in one flume the canopies of three *Caulerpa* species with *P. oceanica* and *C. nodosa* and found that the *Caulerpa* beds reduce the hydrodynamic forces at the sediment surface as much as the seagrasses or more. Their densities and the reduction of velocity in each canopy are to be read from the full text, and the roughness height of the *Caulerpa* class is to be set from them. No drag coefficient of *C. prolifera* has been found among the sources consulted.
+*C. prolifera* forms a low canopy of fronds on stolons, below the *Posidonia* and *Cymodocea* canopies with which it shares the mixed classes. Hendriks et al. (2010) measured in the racetrack flume of NIOO, Yerseke, at free-stream velocities of 0.05 and 0.10 m/s, a bed of *C. prolifera* collected at about 5 m depth off Mallorca, and compared it with *P. oceanica* and *C. nodosa* measured in the same flume.
+
+| Species | Fronds or leaves (m⁻²) | Length (m) | Leaf area index | Reduction of the flow in the canopy at 0.05 / 0.10 m/s (%) |
+|---|---|---|---|---|
+| *C. prolifera* | 2003 | 0.06 | 0.98 | 76.0 / 64.0 |
+| *P. oceanica* | 761 to 785 | 0.13 | 0.77 to 0.80 | 69.6 / 74.9 |
+| *C. nodosa* | 1820 | 0.18 | 1.67 | 34.9 / 30.5 |
+
+*Tables 1 and 2 of Hendriks et al. (2010). The P. oceanica values come from an earlier experiment of the same group on winter shoots with short upright leaves, and the C. nodosa values from Morris et al. (2008). The reduction is that of the flow integrated from the bed to the canopy height, against bare sand.*
+
+The flow through the *C. prolifera* canopy is reduced as much as through the *Posidonia* canopy of the same flume, without significant difference between the two, and twice as much as through the *Cymodocea*, whose flexible leaves bend into the flow. The frond area LAI/n of 4.9 cm², for elliptic fronds 6 cm long, gives a width of about 1 cm, so the *Caulerpa* canopy carries n D h ≈ 2003 × 0.010 × 0.06 = 1.2, against 1.4 for the *Cymodocea* in use and 7.2 to 12 for the *Posidonia* with the densities of Section 2 and of Table 1. In the class shared with *Cymodocea* the *Caulerpa* nearly doubles the drag product of the canopy, and in the class shared with *Posidonia* it adds 10 to 17 per cent.
+
+A canopy of 6 cm lies within the bottom sigma layer where the depth exceeds 0.6 m and spans two or more layers in the shallower reaches. Its treatment as a roughness height of the bed would require a conversion from canopy parameters to a Nikuradse height that none of the sources gives, so the *Caulerpa* enters the mixed classes through the equivalent canopy of Section 3.3, with the parameters of the flume. The density of *Caulerpa* in the lagoon has not been measured, and the bed of Mallorca is taken as the value of a dense bed. No drag coefficient of *C. prolifera* has been found among the sources consulted.
 
 ### 3.2 Epiphytes on *Posidonia*
 
@@ -60,12 +72,12 @@ Epiphytes add mass and frontal area to the leaves and change their stiffness. No
 
 ### 3.3 Two canopies in one cell
 
-Where a cell of the mesh contains *Posidonia* and *Cymodocea* in fractions f_P and f_C, the single canopy of FM is taken with the height of the class of larger frontal area and the density that conserves the drag of the two over the column, n D h = f_P n_P D_P h_P + f_C n_C D_C h_C. With the values in use the *Posidonia* term is about 8 times the *Cymodocea* term at equal cover, so the rule changes the canopy of a mixed cell by little and gives the *Cymodocea* its weight only where it dominates the cover.
+Where a cell of the mesh contains two canopies, *Posidonia* and *Cymodocea* in separate fractions of its area or a seagrass and *Caulerpa* in a mixed class, the single canopy of FM keeps the height and the diameter of the plant of larger drag product and takes the density that conserves the drag of the two over the column, n D h = Σ fᵢ nᵢ Dᵢ hᵢ, with fᵢ the cover of each plant in the cell. In the mixed classes of the map, which give no separate cover for the two plants, both take the cover of the class. With the values in use the *Posidonia* term is about 8 times the *Cymodocea* term at equal cover, so a cell shared by the two seagrasses changes little, whereas the class of *Cymodocea* with *Caulerpa* keeps the height of 0.15 m and the diameter of 4 mm of the *Cymodocea* with a density of about 4400 m⁻² against 2400.
 
 ## 4. Matters open
 
-1. The leaf density of *Posidonia* in use exceeds the measurement in the lagoon by a factor of 1.2 to 2.4, and its canopy height reaches the mean leaf length. A run with the densities of La Loggia et al. (2004) and a canopy height of 0.30 m bounds the effect on the present case before the cover scenarios are built.
-2. The roughness height of the *Caulerpa* class requires the densities and velocities of Hendriks et al. (2010).
+1. The leaf density of *Posidonia* in use exceeds the measurement in the lagoon by a factor of 1.2 to 2.4, and its canopy height reaches the mean leaf length. The summer case with the mean leaf density of the two sectors of La Loggia et al. (2004), 1800 m⁻² for 267 shoots/m² of 6.75 leaves, at canopy heights of 0.40 and 0.30 m (variants `summer_laloggia` and `summer_laloggia_h30` of `scripts/setup_renewal_season_simit.sh`), bounds the effect on the renewal before the cover scenarios are built.
+2. The density of *C. prolifera* in the lagoon has not been measured, and the bed of Hendriks et al. (2010) at 5 m off Mallorca may not represent the beds of a lagoon 1 m deep.
 3. The density of *Posidonia* in the mixed class with *Caulerpa* may be lower than in the pure meadow, since *Cymodocea* and *Caulerpa* partially replace the *Posidonia* where the conditions of the lagoon worsen for it (La Loggia et al., 2004), and no measurement separates the two.
 4. The vector maps of the eight dates of Maltese et al. (2025) have been requested from the authors. With them the fields of each date follow from the table of Section 3 without the classification of PlanetScope images.
 
