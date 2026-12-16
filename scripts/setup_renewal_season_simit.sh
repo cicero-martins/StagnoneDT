@@ -15,12 +15,20 @@
 #   The online lagoon_tracer marks the lagoon water at the start.
 #   summer_bare is the summer case over the bare bed, with the [veg] module off
 #   (Vegetationmodelnr 0) and without the stem fields, all else equal.
+#   summer_laloggia is the summer case with the Posidonia leaf density of La Loggia
+#   et al. (2004), 267 shoots/m2 x 6.75 leaves, about 1800 leaves/m2 against 3000,
+#   the stem density of the Posidonia nodes (stem height 0.40 m) scaled by 0.6;
+#   summer_laloggia_h30 adds a Posidonia canopy height of 0.30 m.
 #   july_seaic repeats the nine days of the source case from 1 July with the lagoon
 #   at the CMEMS profiles instead of 42 psu, its forcing copied from the source.
-# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter|summer_bare|july_seaic setup|launch
+# Usage, on simit:  bash setup_renewal_season_simit.sh summer|winter|summer_bare|summer_laloggia|summer_laloggia_h30|july_seaic setup|launch
 set -euo pipefail
-BARE=0
+BARE=0; POS_SCALE=""; POS_H=""
 case "${1:-}" in
+  summer_laloggia) CASE_NAME=laloggia_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
+          T0=2025-06-08; T1=2025-09-15; POS_SCALE=0.6 ;;
+  summer_laloggia_h30) CASE_NAME=laloggia_h30_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
+          T0=2025-06-08; T1=2025-09-15; POS_SCALE=0.6; POS_H=0.30 ;;
   summer) CASE_NAME=veg_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
           T0=2025-06-08; T1=2025-09-15 ;;
   summer_bare) CASE_NAME=bare_summer_0608_0915; NEW=20250607to20250917; D0=2025-06-07
@@ -29,7 +37,7 @@ case "${1:-}" in
           T0=2025-07-01; T1=2025-07-10 ;;
   winter) CASE_NAME=veg_winter_1108_0115; NEW=20251107to20260117; D0=2025-11-07
           T0=2025-11-08; T1=2026-01-15 ;;
-  *) echo "usage: $0 summer|winter|summer_bare|july_seaic setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare|summer_laloggia|summer_laloggia_h30|july_seaic setup|launch"; exit 1 ;;
 esac
 SRC=/storage/ciceromartinsjr/StagnoneDT/renewal/veg_ic3d_nudgesea_0701_0710
 CASE=/storage/ciceromartinsjr/StagnoneDT/renewal/$CASE_NAME
@@ -70,6 +78,24 @@ case "${2:-}" in
       grep -q '^Vegetationmodelnr *= *0' "$CASE/Stagnone_dxy01_15m.mdu" || { echo "Vegetationmodelnr not set to 0"; exit 3; }
       if grep -q 'veg_stem' "$CASE/initialFields.ini"; then echo "stem fields still in initialFields.ini"; exit 3; fi
     fi
+    if [[ -n $POS_SCALE ]]; then
+      # Posidonia nodes are those of stem height 0.40 m; the three sample files share their points
+      cmp -s <(cut -d' ' -f1,2 "$CASE/veg_stemheight.xyz") <(cut -d' ' -f1,2 "$CASE/veg_stemdensity.xyz") \
+          || { echo "stem height and density files differ in their points"; exit 3; }
+      paste -d' ' "$CASE/veg_stemheight.xyz" "$CASE/veg_stemdensity.xyz" \
+          | awk -v s="$POS_SCALE" '{ d = $6; if ($3 == 0.4) d = $6 * s; printf "%s %s %.6f\n", $4, $5, d }' \
+          > "$CASE/veg_stemdensity.tmp"
+      mv "$CASE/veg_stemdensity.tmp" "$CASE/veg_stemdensity.xyz"
+      if [[ -n $POS_H ]]; then
+        awk -v h="$POS_H" '{ z = $3; if ($3 == 0.4) z = h; printf "%s %s %.6f\n", $1, $2, z }' \
+            "$CASE/veg_stemheight.xyz" > "$CASE/veg_stemheight.tmp"
+        mv "$CASE/veg_stemheight.tmp" "$CASE/veg_stemheight.xyz"
+      fi
+      echo "stem fields: height values and counts, then density sum by height"
+      awk '{ n[$3]++ } END { for (k in n) print "  h", k, n[k] }' "$CASE/veg_stemheight.xyz"
+      paste -d' ' "$CASE/veg_stemheight.xyz" "$CASE/veg_stemdensity.xyz" \
+          | awk '{ s[$3] += $6 } END { for (k in s) print "  sum density at h", k, s[k] }'
+    fi
     sed -i -E \
         -e "s/^(startDateTime *= *)[0-9]+/\1${T0//-/}000000/" \
         -e "s/^(stopDateTime *= *)[0-9]+/\1${T1//-/}000000/" \
@@ -103,5 +129,5 @@ case "${2:-}" in
     echo "launched $CASE, pid $!"
     disown
     ;;
-  *) echo "usage: $0 summer|winter|summer_bare|july_seaic setup|launch"; exit 1 ;;
+  *) echo "usage: $0 summer|winter|summer_bare|summer_laloggia|summer_laloggia_h30|july_seaic setup|launch"; exit 1 ;;
 esac
