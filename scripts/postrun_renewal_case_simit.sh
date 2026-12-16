@@ -46,7 +46,7 @@ case "$1" in
     # scheme 24 from the release, where the basins hold 1, to the end of FM.
     # The runs are independent and share one launcher, one core each on socket 1.
     case "$TAG" in
-      veg_summer_*|bare_summer_*) FIRST=2025-06-15; N=7 ;;
+      veg_summer_*|bare_summer_*|laloggia_*summer_*) FIRST=2025-06-15; N=7 ;;
       veg_winter_*) FIRST=2025-11-15; N=4 ;;
       *) echo "no release calendar for $TAG"; exit 3 ;;
     esac
