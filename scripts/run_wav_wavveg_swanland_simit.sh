@@ -20,6 +20,7 @@
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh > swanland.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh swanveg > swanland_swanveg.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1ac > swanland_f1ac.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1acr > swanland_f1acr.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -98,6 +99,41 @@ if [[ ${1:-} == f1ac ]]; then
     echo "$(date -Is) set up $F"
     run_case "$F" || exit 5
     echo "$(date -Is) WAV F1+AC finished"
+    exit 0
+fi
+
+if [[ ${1:-} == f1acr ]]; then
+    # Continuation of the WAV F1+AC above from its restart of 7 July 00:00 to
+    # 10 July, the drifter window, after the 9-day run stopped on 7 July 16:22
+    # with a velocity of 14 m/s at the northern tip of Marettimo. The SWAN
+    # state restarts cold, so the continuation does not repeat the path of the
+    # first run exactly.
+    F=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1ac
+    R=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1ac_r0707
+    [[ $(ls "$F"/DFM_OUTPUT_*/$RST | wc -l) == "$N" ]] || { echo "F1+AC restart files missing"; exit 3; }
+    if [[ ! -e $R ]]; then
+        mkdir -p "$R/wave" "$R/diag" "$R/restart_input"
+        (cd "$F" && find . -maxdepth 1 -type f ! -name 'machinefile' -exec cp -p {} "$R/" \;)
+        cp -p "$F"/wave/* "$R/wave/" 2>/dev/null
+        rm -f "$R"/wave/{wavm-*,swn-diag*,*.log,PET*,hot_*,*com*.nc,PRINT*,INPUT*,NEST*,WNDNOW,Errfile*}
+        cp -p "$F"/DFM_OUTPUT_*/$RST "$R/restart_input/"
+        for m in "$R"/Stagnone_dxy01_15m_000[0-7].mdu; do
+            p=$(basename "$m" .mdu); p=${p##*_}
+            sed -i -E -e 's/^(tStop +=) *[0-9.]+/\1 259200.0/' \
+                -e 's/^(startDateTime +=) *[0-9]+/\1 20250707000000/' \
+                -e "s#^(restartFile +=).*#\\1 restart_input/Stagnone_dxy01_15m_${p}_20250707_000000_rst.nc#" \
+                -e 's/^(restartDateTime +=).*/\1 20250707000000/' "$m"
+        done
+    fi
+    for m in "$R"/Stagnone_dxy01_15m_000[0-7].mdu; do
+        grep -qE '^tStop += *259200' "$m" && grep -qE '^startDateTime += *20250707000000' "$m" \
+            && grep -qE '^restartFile += *restart_input/Stagnone_dxy01_15m_000[0-7]_20250707' "$m" \
+            && grep -qE '^antiCreep += *1' "$m" && grep -qE '^horizontalMomentumFilter += *1' "$m" \
+            || { echo "continuation edit did not apply in $m"; exit 3; }
+    done
+    echo "$(date -Is) set up $R"
+    run_case "$R" || exit 5
+    echo "$(date -Is) WAV F1+AC continuation finished"
     exit 0
 fi
 
