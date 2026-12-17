@@ -33,6 +33,12 @@
 #   the level anomaly at the Altavilla Est gauge from 8.7 to 3.9 cm
 #   (validate_forecast_subtidal_2026-11.py). PAVBND sets another value, and
 #   PAVBND= (empty) keeps that of the template.
+#   SWAN reads FlowBedLevel = 1 and the .dep files of
+#   regen_swan_bathy_from_fm.py in ~/StagnoneDT/_stage_swanland, in which the
+#   islands are land. The template has FlowBedLevel = 2, under which D-Waves
+#   extends the FM bed over the mesh holes and Favignana, Levanzo, Marettimo
+#   and the lagoon islands are water (run_wav_wavveg_swanland_simit.sh).
+#   SWANLAND=0 keeps the wave inputs of the template.
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -66,6 +72,12 @@ rm -rf "$D"; mkdir -p "$D/wave" "$D/diag" "$D/restart_input"
     ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name '*.bnd' -exec cp -p {} "$D/wave/" \;)
 find "$CYC/forcing" -maxdepth 1 -type f ! -name TAG -exec cp -p {} "$D/" \;
 cp -p "$CYC"/forcing/wave/*.bnd "$D/wave/"
+if [[ ${SWANLAND:-1} != 0 ]]; then
+    SL=$HOME/StagnoneDT/_stage_swanland
+    cp -p "$SL"/swan_bathy.dep "$SL"/swan_bathy_outer.dep "$D/wave/" || fail "no SWAN .dep in $SL"
+    sed -i -E 's/^( *FlowBedLevel *=) *2/\1 1/' "$D/wave/stagnone.mdw"
+    [[ $(grep -cE '^ *FlowBedLevel *= *1' "$D/wave/stagnone.mdw") == 2 ]] || fail "FlowBedLevel edit"
+fi
 # meteo files of build_forecast_forcing.py: met_* (ICON-2I with IFS fallback),
 # ifs_* in the cycles built before ICON-2I was introduced
 MET=met; [[ -s "$CYC/forcing/met_u10n_$TAG.nc" ]] || MET=ifs
