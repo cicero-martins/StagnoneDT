@@ -19,6 +19,7 @@
 # Usage, on simit:
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh > swanland.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh swanveg > swanland_swanveg.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1ac > swanland_f1ac.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -75,6 +76,30 @@ run_case() {  # case directory; blocks until the run ends
         || { echo "$(date -Is) $d did not finish, wall $((t1 - t0)) s"; return 5; }
     echo "$(date -Is) $d finished, wall $((t1 - t0)) s"
 }
+
+if [[ ${1:-} == f1ac ]]; then
+    # WAV with the horizontal momentum filter and anti-creep, the pair that in
+    # MaltaDT removed the face-scale checkerboard offshore at a lower cost
+    # than the reference; the corrected WAV above must have finished.
+    F=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1ac
+    grep -q 'Computation finished' "$W"/DFM_OUTPUT_*/*_0000.dia || { echo "WAV not finished"; exit 3; }
+    if [[ ! -e $F ]]; then
+        mkdir -p "$F/wave" "$F/diag"
+        (cd "$W" && find . -maxdepth 1 -type f -exec cp -p {} "$F/" \;)
+        (cd "$W/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+            ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name 'INPUT*' \
+            -exec cp -p {} "$F/wave/" \;)
+        sed -i -E -e 's/^(antiCreep +=) *0/\1 1/' -e 's/^(horizontalMomentumFilter +=) *0/\1 1/' \
+            "$F"/Stagnone_dxy01_15m*.mdu
+    fi
+    bad=$(grep -LE '^antiCreep += *1' "$F"/Stagnone_dxy01_15m*.mdu
+          grep -LE '^horizontalMomentumFilter += *1' "$F"/Stagnone_dxy01_15m*.mdu)
+    [[ -z $bad ]] || { echo "edit did not apply in: $bad"; exit 3; }
+    echo "$(date -Is) set up $F"
+    run_case "$F" || exit 5
+    echo "$(date -Is) WAV F1+AC finished"
+    exit 0
+fi
 
 if [[ ${1:-} == swanveg ]]; then
     S=$D/_veg_waves_ic3d_swanland_swanveg
