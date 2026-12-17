@@ -13,8 +13,12 @@
 #   7 July of that WAV, as in _ic3d_ensemble_simit.sh. Every other input is the
 #   member's own. SWAN runs with 8 threads under taskset and I_MPI_PIN = 0.
 #   The new .dep files are expected in ~/StagnoneDT/_stage_swanland.
+#   With the argument swanveg, the script runs WAV+VEG^s instead, the canopy
+#   also in SWAN (_morph_sweep_swanveg.py, as _arm_vwf_swan), on the inputs
+#   and restart of the WAV+VEG above, which must have finished.
 # Usage, on simit:
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh > swanland.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh swanveg > swanland_swanveg.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -44,7 +48,17 @@ copy_inputs() {  # source, destination: inputs, partitioned files and wave input
 }
 
 run_case() {  # case directory; blocks until the run ends
-    local d=$1 CPUS t0 t1
+    local d=$1 CPUS t0 t1 runner=run_dimr.sh fix=$HOME/StagnoneDT/scripts/_swan_vegfix
+    # canopy in SWAN: D-Waves omits the iveg selector of the VEGETATION
+    # command, and the swan.sh of _swan_vegfix, put ahead on PATH by a copy
+    # of run_dimr.sh, inserts iveg = 1 (as in _morph_sweep_simit.sh)
+    if grep -qiE '^\s*Vegetation\s*=\s*true' "$d/wave/stagnone.mdw"; then
+        sed 's#^export PATH=\$bindir:\$PATH#export PATH='"$fix"':$bindir:$PATH#' \
+            "$BIN/run_dimr.sh" > "$fix/run_dimr.sh"
+        grep -q "PATH=$fix:" "$fix/run_dimr.sh" || { echo "vegfix runner not built"; return 3; }
+        chmod +x "$fix/run_dimr.sh" "$fix/swan.sh"
+        runner="$fix/run_dimr.sh --D3D_HOME $BIN/.."
+    fi
     until CPUS=$(bash "$PICK" "$N" 1 $$); do sleep 120; done
     echo "$(date -Is) start $d on $CPUS"
     t0=$(date +%s)
@@ -53,7 +67,7 @@ run_case() {  # case directory; blocks until the run ends
         export PATH=$BIN:$PATH
         export OMP_NUM_THREADS=1 I_MPI_WAIT_MODE=1
         export I_MPI_PIN=0 I_MPI_THREAD_YIELD=3 OMP_NUM_THREADS_SWAN=$T
-        cd "$d" && taskset -c "$CPUS" run_dimr.sh -c "$N" -m dimr_config.xml
+        cd "$d" && taskset -c "$CPUS" $runner -c "$N" -m dimr_config.xml
     ) > "$d/diag/run.log" 2>&1
     t1=$(date +%s)
     rm -f "$HOME/.simit_cores/$$.claim"
@@ -61,6 +75,27 @@ run_case() {  # case directory; blocks until the run ends
         || { echo "$(date -Is) $d did not finish, wall $((t1 - t0)) s"; return 5; }
     echo "$(date -Is) $d finished, wall $((t1 - t0)) s"
 }
+
+if [[ ${1:-} == swanveg ]]; then
+    S=$D/_veg_waves_ic3d_swanland_swanveg
+    PYENV=$HOME/miniconda3/envs/stagnone_extract/bin/python
+    grep -q 'Computation finished' "$V"/DFM_OUTPUT_*/*_0000.dia || { echo "WAV+VEG not finished"; exit 3; }
+    if [[ ! -e $S ]]; then
+        mkdir -p "$S/wave" "$S/diag" "$S/restart_input"
+        (cd "$V" && find . -maxdepth 1 -type f -exec cp -p {} "$S/" \;)
+        (cd "$V/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+            ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name 'INPUT*' \
+            -exec cp -p {} "$S/wave/" \;)
+        cp -p "$V"/restart_input/$RST "$S/restart_input/"
+        "$PYENV" "$HOME/StagnoneDT/scripts/_morph_sweep_swanveg.py" "$S" || exit 3
+    fi
+    [[ $(grep -cE '^ *FlowBedLevel *= *1' "$S/wave/stagnone.mdw") == 2 ]] || { echo "FlowBedLevel not 1"; exit 3; }
+    grep -q 'Vegetation *= *true' "$S/wave/stagnone.mdw" || { echo "no SWAN canopy"; exit 3; }
+    echo "$(date -Is) set up $S"
+    run_case "$S" || exit 5
+    echo "$(date -Is) WAV+VEG^s finished"
+    exit 0
+fi
 
 [[ -e $W ]] || copy_inputs "$M/dflowfm_v04AE_nodm_ic3d" "$W"
 if [[ ! -e $V ]]; then
