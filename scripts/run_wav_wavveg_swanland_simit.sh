@@ -21,6 +21,7 @@
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh swanveg > swanland_swanveg.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1ac > swanland_f1ac.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1acr > swanland_f1acr.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1r > swanland_f1r.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -134,6 +135,37 @@ if [[ ${1:-} == f1acr ]]; then
     echo "$(date -Is) set up $R"
     run_case "$R" || exit 5
     echo "$(date -Is) WAV F1+AC continuation finished"
+    exit 0
+fi
+
+if [[ ${1:-} == f1r ]]; then
+    # The momentum filter alone over 7-10 July, from the restart of 7 July of
+    # the corrected WAV without filter, so that the run also shows how fast the
+    # filter removes a checkerboard already present, the case of the daily
+    # forecast chain. Inputs are those of the F1+AC continuation, with
+    # anti-creep off.
+    R=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1ac_r0707
+    G=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1_r0707
+    [[ $(ls "$W"/DFM_OUTPUT_*/$RST | wc -l) == "$N" ]] || { echo "WAV restart files missing"; exit 3; }
+    if [[ ! -e $G ]]; then
+        mkdir -p "$G/wave" "$G/diag" "$G/restart_input"
+        (cd "$R" && find . -maxdepth 1 -type f ! -name 'machinefile' -exec cp -p {} "$G/" \;)
+        (cd "$R/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+            ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name 'INPUT*' \
+            ! -name 'NEST*' ! -name 'WNDNOW' ! -name '*NOW' ! -name 'Errfile*' ! -name 'swaninit' \
+            ! -name 'SWANIN*' -exec cp -p {} "$G/wave/" \;)
+        cp -p "$W"/DFM_OUTPUT_*/$RST "$G/restart_input/"
+        sed -i -E 's/^(antiCreep +=) *1/\1 0/' "$G"/Stagnone_dxy01_15m*.mdu
+    fi
+    for m in "$G"/Stagnone_dxy01_15m_000[0-7].mdu; do
+        grep -qE '^tStop += *259200' "$m" && grep -qE '^startDateTime += *20250707000000' "$m" \
+            && grep -qE '^restartFile += *restart_input/Stagnone_dxy01_15m_000[0-7]_20250707' "$m" \
+            && grep -qE '^antiCreep += *0' "$m" && grep -qE '^horizontalMomentumFilter += *1' "$m" \
+            || { echo "F1 continuation edit did not apply in $m"; exit 3; }
+    done
+    echo "$(date -Is) set up $G"
+    run_case "$G" || exit 5
+    echo "$(date -Is) WAV F1 continuation finished"
     exit 0
 fi
 
