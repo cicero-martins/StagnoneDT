@@ -22,6 +22,7 @@
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1ac > swanland_f1ac.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1acr > swanland_f1acr.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1r > swanland_f1r.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh bnd ctl|A|C > swanland_bnd<v>.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -166,6 +167,74 @@ if [[ ${1:-} == f1r ]]; then
     echo "$(date -Is) set up $G"
     run_case "$G" || exit 5
     echo "$(date -Is) WAV F1 continuation finished"
+    exit 0
+fi
+
+if [[ ${1:-} == bnd9 ]]; then
+    # A boundary variant over the 9 days of the corrected WAV, from its cold
+    # start, of which the corrected WAV itself is the control. The split of the
+    # open boundary into three polylines changes the numbering of the boundary
+    # links, and the restart files of 7 July no longer fit ("flowlink
+    # mismatches"), so the variants that split the boundary cannot continue
+    # from them.
+    v=${2:?R, R0, S3 or C}
+    B=$D/dflowfm_v04AE_nodm_ic3d_swanland_bnd${v}
+    PYENV=$HOME/miniconda3/envs/stagnone_extract/bin/python
+    grep -q 'Computation finished' "$W"/DFM_OUTPUT_*/*_0000.dia || { echo "WAV not finished"; exit 3; }
+    if [[ ! -e $B ]]; then
+        mkdir -p "$B/wave" "$B/diag"
+        (cd "$W" && find . -maxdepth 1 -type f ! -name 'machinefile' -exec cp -p {} "$B/" \;)
+        (cd "$W/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+            ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name 'INPUT*' \
+            ! -name 'NEST*' ! -name '*NOW' ! -name 'Errfile*' ! -name 'swaninit' \
+            ! -name 'SWANIN*' -exec cp -p {} "$B/wave/" \;)
+        "$PYENV" "$HOME/StagnoneDT/scripts/build_bnd_variant_tests.py" "$B" "$v" || { rm -rf "$B"; exit 3; }
+    fi
+    for m in "$B"/Stagnone_dxy01_15m_000[0-7].mdu; do
+        grep -qE '^startDateTime += *20250701000000' "$m" && grep -qE '^horizontalMomentumFilter += *0' "$m" \
+            && grep -qE '^restartFile += *(#|$)' "$m" \
+            || { echo "9-day boundary test setup wrong in $m"; exit 3; }
+    done
+    echo "$(date -Is) set up $B"
+    run_case "$B" || exit 5
+    echo "$(date -Is) 9-day boundary test $v finished"
+    exit 0
+fi
+
+if [[ ${1:-} == bnd ]]; then
+    # Open-boundary tests over 7-10 July from the restart of 7 July of the
+    # corrected WAV, without the momentum filter: ctl leaves the boundary as
+    # it is, A imposes a Neumann condition on the south and north sides and the
+    # water level on the west only (serial only, see build_bnd_variant_tests.py),
+    # R a Riemann condition on the south and north sides, C makes the offset
+    # uniform at the Marettimo anchor. The control separates the tests from
+    # the cold start of SWAN that every continuation carries.
+    v=${2:?ctl, A, R or C}
+    G=$D/dflowfm_v04AE_nodm_ic3d_swanland_f1_r0707
+    B=$D/dflowfm_v04AE_nodm_ic3d_swanland_bnd${v}_r0707
+    PYENV=$HOME/miniconda3/envs/stagnone_extract/bin/python
+    if [[ ! -e $B ]]; then
+        mkdir -p "$B/wave" "$B/diag" "$B/restart_input"
+        (cd "$G" && find . -maxdepth 1 -type f ! -name 'machinefile' -exec cp -p {} "$B/" \;)
+        (cd "$G/wave" && find . -maxdepth 1 -type f ! -name 'wavm-*' ! -name 'swn-diag*' ! -name '*.log' \
+            ! -name 'PET*' ! -name 'hot_*' ! -name '*com*.nc' ! -name 'PRINT*' ! -name 'INPUT*' \
+            ! -name 'NEST*' ! -name '*NOW' ! -name 'Errfile*' ! -name 'swaninit' \
+            ! -name 'SWANIN*' -exec cp -p {} "$B/wave/" \;)
+        cp -p "$G"/restart_input/$RST "$B/restart_input/"
+        sed -i -E 's/^(horizontalMomentumFilter +=) *1/\1 0/' "$B"/Stagnone_dxy01_15m*.mdu
+        if [[ $v != ctl ]]; then
+            "$PYENV" "$HOME/StagnoneDT/scripts/build_bnd_variant_tests.py" "$B" "$v" || { rm -rf "$B"; exit 3; }
+        fi
+    fi
+    for m in "$B"/Stagnone_dxy01_15m_000[0-7].mdu; do
+        grep -qE '^startDateTime += *20250707000000' "$m" && grep -qE '^antiCreep += *0' "$m" \
+            && grep -qE '^horizontalMomentumFilter += *0' "$m" \
+            && grep -qE '^restartFile += *restart_input/Stagnone_dxy01_15m_000[0-7]_20250707' "$m" \
+            || { echo "boundary test edit did not apply in $m"; exit 3; }
+    done
+    echo "$(date -Is) set up $B"
+    run_case "$B" || exit 5
+    echo "$(date -Is) boundary test $v finished"
     exit 0
 fi
 
