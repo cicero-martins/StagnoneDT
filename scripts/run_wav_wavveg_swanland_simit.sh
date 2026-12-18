@@ -23,6 +23,8 @@
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1acr > swanland_f1acr.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh f1r > swanland_f1r.log 2>&1 &)
 #   (setsid nohup bash run_wav_wavveg_swanland_simit.sh bnd ctl|A|C > swanland_bnd<v>.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh bnd9 R|R0|S3|C > swanland_bnd9<v>.log 2>&1 &)
+#   (setsid nohup bash run_wav_wavveg_swanland_simit.sh bnd2d ctl|A > swanland_bnd2d<v>.log 2>&1 &)
 set -uo pipefail
 M=$HOME/StagnoneDT/model
 D=/storage/ciceromartinsjr/StagnoneDT/model
@@ -167,6 +169,42 @@ if [[ ${1:-} == f1r ]]; then
     echo "$(date -Is) set up $G"
     run_case "$G" || exit 5
     echo "$(date -Is) WAV F1 continuation finished"
+    exit 0
+fi
+
+if [[ ${1:-} == bnd2d ]]; then
+    # Depth-averaged serial runs over 1-4 July from the cold start of the
+    # corrected WAV, without waves, salinity and temperature: ctl keeps the
+    # water level on the whole open boundary, A imposes it on the west only
+    # with a Neumann condition on the south and north sides, which D-Flow FM
+    # accepts only in a serial run.
+    v=${2:?ctl or A}
+    B=$D/dflowfm_v04AE_nodm_2d_bnd${v}
+    PYENV=$HOME/miniconda3/envs/stagnone_extract/bin/python
+    BUILD=$HOME/StagnoneDT/scripts/build_bnd_variant_tests.py
+    if [[ ! -e $B ]]; then
+        mkdir -p "$B/diag"
+        (cd "$W" && find . -maxdepth 1 -type f ! -name 'machinefile' ! -name '*_000[0-9]*' \
+            ! -name '*.log' ! -name '*.dia' -exec cp -p {} "$B/" \;)
+        "$PYENV" "$BUILD" "$B" 2D || { rm -rf "$B"; exit 3; }
+        if [[ $v != ctl ]]; then
+            "$PYENV" "$BUILD" "$B" "$v" || { rm -rf "$B"; exit 3; }
+        fi
+    fi
+    grep -qE '^kmx += *0' "$B/Stagnone_dxy01_15m.mdu" && grep -qE '^waveModelNr += *0' "$B/Stagnone_dxy01_15m.mdu" \
+        || { echo "2D setup wrong in $B"; exit 3; }
+    until CPUS=$(bash "$PICK" 4 1 $$); do sleep 120; done
+    echo "$(date -Is) start $B on $CPUS"
+    t0=$(date +%s)
+    (
+        source /opt/intel/oneapi/setvars.sh > /dev/null 2>&1
+        export PATH=$BIN:$PATH OMP_NUM_THREADS=4
+        cd "$B" && taskset -c "$CPUS" run_dflowfm.sh --autostartstop Stagnone_dxy01_15m.mdu
+    ) > "$B/diag/run.log" 2>&1
+    rm -f "$HOME/.simit_cores/$$.claim"
+    grep -q 'Computation finished' "$B"/DFM_OUTPUT_*/*.dia \
+        || { echo "$(date -Is) 2D test $v did not finish, wall $(( $(date +%s) - t0 )) s"; exit 5; }
+    echo "$(date -Is) 2D test $v finished, wall $(( $(date +%s) - t0 )) s"
     exit 0
 fi
 
