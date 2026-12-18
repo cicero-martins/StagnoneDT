@@ -47,10 +47,16 @@
 #   keeps the mean time step (13.3 against 12.7 s) and leaves the drifter
 #   skill unchanged (+0.003); anti-creep with it made the run unstable at the
 #   northern tip of Marettimo. HMF=0 keeps the filter of the template (off).
-#   BNDOFFSET=uniform replaces the per-node boundary offset, whose term
-#   MDT(node) - MDT(Marettimo) of the CMEMS mean dynamic topography adds a
-#   level gradient of 4.6 cm along the boundary on top of zos, by its anchor
-#   value at Marettimo on every node (build_bnd_variant_tests.py, variant C).
+#   The boundary offset is uniform, its anchor value at Marettimo on every
+#   node (build_bnd_variant_tests.py, variant C). The per-node offset of the
+#   template adds MDT(node) - MDT(Marettimo) of the CMEMS mean dynamic
+#   topography, a level gradient of 4.6 cm along the boundary on top of zos,
+#   which already carries the dynamic topography. The density field of the
+#   stratified run does not balance that term, which drives a flow over the
+#   whole column. Over 14-18 Dec 2026 the uniform offset brings the depth-mean
+#   current over water deeper than 50 m from 0.18 to 0.095 m/s, against
+#   0.081 m/s in CMEMS anfc, and raises the mean level in the lagoon by about
+#   2 cm. BNDOFFSET=pernode keeps the offset of the template.
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -134,7 +140,7 @@ for m in "$D"/Stagnone_dxy01_15m*.mdu; do
                   -e "s/^(restartDateTime +=).*/\1 ${S8}000000/I" "$m"
     fi
 done
-if [[ ${BNDOFFSET:-pernode} == uniform ]]; then
+if [[ ${BNDOFFSET:-uniform} == uniform ]]; then
     "$PY" "$HOME/StagnoneDT/scripts/build_bnd_variant_tests.py" "$D" C > "$D/diag/bndoffset.log" 2>&1 \
         || fail "uniform boundary offset, see $D/diag/bndoffset.log"
 fi
