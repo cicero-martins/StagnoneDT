@@ -39,6 +39,14 @@
 #   extends the FM bed over the mesh holes and Favignana, Levanzo, Marettimo
 #   and the lagoon islands are water (run_wav_wavveg_swanland_simit.sh).
 #   SWANLAND=0 keeps the wave inputs of the template.
+#   HorizontalMomentumFilter = 1. Over the restart chain a face-scale
+#   checkerboard grows on the ring of triangles south and south-west of
+#   Marettimo, where the mesh passes from 440-620 m squares to 55 m on the
+#   slope (surface speed noise 0.02 m/s on 22 Nov 2026, 0.05 m/s on 16 Dec).
+#   Over 7-10 July 2025 the filter lowers that noise from 0.078 to 0.065 m/s,
+#   keeps the mean time step (13.3 against 12.7 s) and leaves the drifter
+#   skill unchanged (+0.003); anti-creep with it made the run unstable at the
+#   northern tip of Marettimo. HMF=0 keeps the filter of the template (off).
 # Usage, on simit:
 #   bash forecast_cycle_simit.sh <cycle YYYYMMDD> <start YYYY-MM-DD> <stop YYYY-MM-DD> <earlier cycle dir|cold>
 set -uo pipefail
@@ -53,6 +61,7 @@ BIN=$HOME/Scaricati/delft3dfm/lnx64/bin
 PY=$HOME/miniconda3/envs/stagnone_extract/bin/python
 OLD=20250701to20250710
 PAVBND=${PAVBND-0}
+HMF=${HMF:-1}
 N=8; T=8
 fail() { echo "failed: $*" > "$CYC/STATUS"; echo "$(date -Is) failed: $*"; exit 3; }
 echo running > "$CYC/STATUS"
@@ -111,6 +120,7 @@ for m in "$D"/Stagnone_dxy01_15m*.mdu; do
               -e 's/^(maxVelocity +=) *[0-9.]+/\1 25.0/' \
               -e 's/^(maxVelocityDiff +=) *[0-9.]+/\1 5.0/' "$m"
     [[ -n $PAVBND ]] && sed -i -E "s/^(pavBnd +=) *[0-9.]+/\1 $PAVBND/" "$m"
+    [[ $HMF != 0 ]] && sed -i -E 's/^(horizontalMomentumFilter +=) *[0-9]/\1 1/' "$m"
     grep -qiE '^ *comInterval *=' "$m" || sed -i -E 's/^(mapInterval +=.*)$/\1\ncomInterval                       = 3600.0/' "$m"
     p=$(basename "$m" .mdu | sed -n 's/.*_\(00[0-9][0-9]\)$/\1/p')
     if [[ $PREV == cold ]]; then
@@ -136,7 +146,8 @@ missing=$(cd "$D" && { grep -hiE '^\s*(forcingFile|locationFile|discharge|FILENA
 [[ -z "$missing" ]] || fail "missing files: $missing"
 bad=$(grep -LE "^startDateTime += *${S8}000000" "$D"/Stagnone_dxy01_15m*.mdu
       grep -LE '^autoTimestep += *5( |$)' "$D"/Stagnone_dxy01_15m*.mdu
-      grep -L "<time>0 3600 $DUR</time>" "$D/dimr_config.xml")
+      grep -L "<time>0 3600 $DUR</time>" "$D/dimr_config.xml"
+      [[ $HMF != 0 ]] && grep -LE '^horizontalMomentumFilter += *1( |$)' "$D"/Stagnone_dxy01_15m*.mdu)
 [[ -z "$bad" ]] || fail "edit did not apply in: $bad"
 dry=$(grep -hiE '^dryPointsFile *=' "$D"/Stagnone_dxy01_15m*.mdu | sed -E 's/^[^=]*= *//; s/[ #].*$//' | sort -u)
 for f in $dry; do [[ -s "$D/$f" ]] || fail "dry-areas file $f missing"; done
